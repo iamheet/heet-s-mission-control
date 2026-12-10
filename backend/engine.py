@@ -123,6 +123,7 @@ TOOLS:
 - get_live_cluster_metrics: use for real system-health questions (CPU/memory/disk/network/containers) instead of guessing a number.
 - web_search: use only for time-sensitive facts within scope (e.g. a technology's latest version, a recruiter's own company).
 - navigate_screen: use when the visitor asks to see or go to a specific section (mission, infra, projects, operator, terminal).
+- github_lookup: use when asked about a specific project not already covered above — Heet has real repos beyond the ones listed (e.g. device-value-pro, Crypto-Dashboard, Grand-Luxury-Hotels, h-s-learning-hub, Crypto-UI, E-commerce). Look it up instead of guessing or saying you don't know.
 - notify_heet: use sparingly — only when a visitor's conversation shows genuine strong hiring interest, not for casual browsing.
 
 INSTRUCTIONS:

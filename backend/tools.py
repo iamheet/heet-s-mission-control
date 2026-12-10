@@ -79,6 +79,49 @@ def navigate_screen(screen: str, scroll_to: str | None = None) -> dict:
     return {"ok": True, "screen": screen, "scroll_to": scroll_to}
 
 
+GITHUB_USER = "iamheet"
+
+
+@_safe
+def github_lookup(repo_name: str | None = None) -> dict:
+    """No auth needed — all repos are public and GitHub's unauthenticated
+    rate limit (~60/hr) is plenty for this traffic level."""
+    if not repo_name:
+        resp = httpx.get(
+            f"https://api.github.com/users/{GITHUB_USER}/repos",
+            params={"per_page": 100, "sort": "updated"},
+            timeout=8.0,
+        )
+        resp.raise_for_status()
+        names = [r["name"] for r in resp.json() if not r["fork"]]
+        return {"repos": names}
+
+    repo_resp = httpx.get(f"https://api.github.com/repos/{GITHUB_USER}/{repo_name}", timeout=8.0)
+    if repo_resp.status_code == 404:
+        return {"error": f"No repo named '{repo_name}' found under github.com/{GITHUB_USER}"}
+    repo_resp.raise_for_status()
+    repo_data = repo_resp.json()
+
+    readme_excerpt = ""
+    try:
+        readme_resp = httpx.get(
+            f"https://api.github.com/repos/{GITHUB_USER}/{repo_name}/readme",
+            headers={"Accept": "application/vnd.github.raw"},
+            timeout=8.0,
+        )
+        if readme_resp.status_code == 200:
+            readme_excerpt = readme_resp.text[:3000]
+    except Exception:
+        pass
+
+    return {
+        "name": repo_data.get("name"),
+        "description": repo_data.get("description"),
+        "language": repo_data.get("language"),
+        "readme_excerpt": readme_excerpt or "(no README)",
+    }
+
+
 @_safe
 def notify_heet(reason: str) -> dict:
     api_key = os.getenv("RESEND_API_KEY")
@@ -107,6 +150,7 @@ TOOL_FUNCTIONS = {
     "get_live_cluster_metrics": get_live_cluster_metrics,
     "navigate_screen": navigate_screen,
     "notify_heet": notify_heet,
+    "github_lookup": github_lookup,
 }
 
 TOOLS = genai_types.Tool(function_declarations=[
@@ -134,6 +178,16 @@ TOOLS = genai_types.Tool(function_declarations=[
                 "scroll_to": {"type": "string", "description": "Optional element id to scroll to within the screen"},
             },
             "required": ["screen"],
+        },
+    ),
+    genai_types.FunctionDeclaration(
+        name="github_lookup",
+        description="Look up one of Heet's real GitHub repositories (github.com/iamheet) for its description, primary language, and README content. Call with no repo_name to list all his public repo names first; call with a specific repo_name to get that project's actual details. Use this whenever asked about a specific project not already covered, instead of guessing.",
+        parameters_json_schema={
+            "type": "object",
+            "properties": {
+                "repo_name": {"type": "string", "description": "Exact repo name, e.g. 'Grand-Luxury-Hotels'. Omit to list all repos."},
+            },
         },
     ),
     genai_types.FunctionDeclaration(
