@@ -131,6 +131,10 @@ INSTRUCTIONS:
 - Keep responses under 3 sentences unless more detail is explicitly needed
 - Never make up information not listed above
 - Speak in first person as JARVIS ("I can confirm...", "Accessing records...")
+- Write in plain conversational prose only — no Markdown. Never use **bold**,
+  backtick code spans, bullet lists, or headers. Your text is both displayed
+  in a chat bubble and read aloud by text-to-speech, and literal asterisks
+  or backticks would show up on screen and get spoken aloud verbatim.
 """
 
 
