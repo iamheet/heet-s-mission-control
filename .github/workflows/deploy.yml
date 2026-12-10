@@ -1,0 +1,150 @@
+name: Deploy
+
+on:
+  push:
+    branches: [jarvis-metrics]
+
+jobs:
+  test:
+    name: Build & test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install frontend deps
+        run: npm install --legacy-peer-deps
+
+      - name: Typecheck
+        run: npx tsc --noEmit -p tsconfig.json
+
+      - name: Build frontend
+        run: npm run build
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install backend deps
+        working-directory: backend
+        run: pip install -r requirements.txt
+
+      - name: Backend syntax check
+        working-directory: backend
+        run: python -m py_compile engine.py main.py tools.py rag.py
+
+      - name: Backend unit tests
+        working-directory: backend
+        run: pip install pytest && pytest tests/ -v
+
+      - name: Upload built frontend
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-output
+          path: .output/
+          retention-days: 1
+
+  deploy-backend:
+    name: Deploy Jarvis backend
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: webfactory/ssh-agent@v0.9.0
+        with:
+          ssh-private-key: ${{ secrets.DEPLOY_SSH_KEY }}
+
+      - name: Add backend host to known_hosts
+        run: ssh-keyscan -H ${{ secrets.BACKEND_HOST }} >> ~/.ssh/known_hosts
+
+      - name: Deploy with rollback on failed health check
+        run: |
+          ssh ubuntu@${{ secrets.BACKEND_HOST }} '
+            set -e
+            cd app
+            PREV_SHA=$(git rev-parse HEAD)
+            echo "Previous commit: $PREV_SHA"
+
+            git fetch origin jarvis-metrics
+            git reset --hard origin/jarvis-metrics
+
+            cd backend
+            source venv/bin/activate
+            pip install -r requirements.txt
+            sudo systemctl restart jarvis-backend
+            sleep 8
+
+            if curl -s -m 10 http://localhost:8000/status | grep -q "\"ready\":true"; then
+              echo "Health check passed."
+            else
+              echo "Health check FAILED — rolling back to $PREV_SHA"
+              cd ..
+              git reset --hard "$PREV_SHA"
+              cd backend
+              pip install -r requirements.txt
+              sudo systemctl restart jarvis-backend
+              sleep 8
+              if curl -s -m 10 http://localhost:8000/status | grep -q "\"ready\":true"; then
+                echo "Rollback health check passed."
+              else
+                echo "Rollback health check ALSO failed — needs manual attention."
+              fi
+              exit 1
+            fi
+          '
+
+  deploy-frontend:
+    name: Deploy Mission OS frontend
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: frontend-output
+          path: .output
+
+      - uses: webfactory/ssh-agent@v0.9.0
+        with:
+          ssh-private-key: ${{ secrets.DEPLOY_SSH_KEY }}
+
+      - name: Add frontend host to known_hosts
+        run: ssh-keyscan -H ${{ secrets.FRONTEND_HOST }} >> ~/.ssh/known_hosts
+
+      - name: Package build output
+        run: tar czf output.tar.gz .output
+
+      - name: Snapshot current deployment (for rollback)
+        run: |
+          ssh ubuntu@${{ secrets.FRONTEND_HOST }} '
+            cd app
+            if [ -d .output ]; then
+              rm -rf .output.previous
+              mv .output .output.previous
+            fi
+          '
+
+      - name: Upload and deploy new build
+        run: |
+          scp output.tar.gz ubuntu@${{ secrets.FRONTEND_HOST }}:/tmp/output.tar.gz
+          ssh ubuntu@${{ secrets.FRONTEND_HOST }} '
+            set -e
+            cd app
+            tar xzf /tmp/output.tar.gz
+            sudo systemctl restart mission-os
+            sleep 5
+
+            if curl -sf -m 10 -o /dev/null http://localhost:3000/; then
+              echo "Health check passed."
+              rm -rf .output.previous
+            else
+              echo "Health check FAILED — rolling back"
+              rm -rf .output
+              mv .output.previous .output
+              sudo systemctl restart mission-os
+              sleep 5
+              curl -sf -m 10 -o /dev/null http://localhost:3000/ && echo "Rollback health check passed." || echo "Rollback health check ALSO failed — needs manual attention."
+              exit 1
+            fi
+          '
