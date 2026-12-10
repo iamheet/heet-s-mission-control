@@ -26,7 +26,16 @@ def main():
 
     db_name = os.getenv("MONGODB_DB", "jarvis_tracking")
     client = MongoClient(uri, serverSelectionTimeoutMS=5000)
-    collection = client[db_name]["knowledge"]
+    db = client[db_name]
+
+    # Atlas requires the collection to already exist before a search index
+    # can be created on it — it won't exist yet on a fresh cluster since
+    # nothing has written to it.
+    if "knowledge" not in db.list_collection_names():
+        db.create_collection("knowledge")
+        print(f"[+] Created collection {db_name}.knowledge")
+
+    collection = db["knowledge"]
 
     existing = list(collection.list_search_indexes())
     if any(idx.get("name") == VECTOR_INDEX_NAME for idx in existing):
