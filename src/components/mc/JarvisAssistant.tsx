@@ -5,6 +5,8 @@ import { useSimulation } from "./regionTheme";
 import * as jarvisTTS from "./jarvisTTS";
 import { SYSTEMS } from "./Systems";
 import { getEnv, initEnv } from "@/lib/env";
+import { trackClick, getSessionId } from "@/lib/tracking";
+import { readNdjsonStream } from "@/lib/ndjson";
 import { useClusterMetrics, type ClusterMetricsState } from "@/hooks/useClusterMetrics";
 import type { ClusterMetrics } from "@/lib/metrics.api";
 
@@ -1066,10 +1068,6 @@ function getApiBase() {
     import.meta.env.VITE_API_URL ||
     "http://localhost:8000";
 
-  console.log("Runtime API URL:", (window as any).RUNTIME_CONFIG?.API_URL || getEnv("API_URL"));
-  console.log("VITE_API_URL:", import.meta.env.VITE_API_URL);
-  console.log("API_BASE:", API_BASE);
-
   return API_BASE;
 }
 
@@ -1244,8 +1242,6 @@ export function JarvisAssistant({ onScreenChange, booted, voiceReady = false, ex
 
   // Initialize voice timing profiling and engine warmup
   useEffect(() => {
-    console.log("VITE_API_URL =", import.meta.env.VITE_API_URL);
-    console.log("API_BASE =", getApiBase());
     jarvisTTS.setMountTime();
     jarvisTTS.recordTiming("Component mount");
     jarvisTTS.initVoice(() => {
@@ -1357,7 +1353,7 @@ export function JarvisAssistant({ onScreenChange, booted, voiceReady = false, ex
     }
 
     setVoiceState("speaking");
-    jarvisTTS.speak(
+    jarvisTTS.speakChunked(
       text,
       () => {
         setVoiceState("speaking");
@@ -1441,22 +1437,32 @@ export function JarvisAssistant({ onScreenChange, booted, voiceReady = false, ex
           const response = await fetch(`${getApiBase()}/chat`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ message: trimmed })
+            body: JSON.stringify({ message: trimmed, session_id: getSessionId() })
           });
           if (!response.body) throw new Error("No response body");
-          const reader = response.body.getReader();
-          const decoder = new TextDecoder();
-          while (true) {
-            const { done, value } = await reader.read();
-            if (done) break;
-            const chunk = decoder.decode(value);
-            finalResponse += chunk;
-            setMessages(prev => prev.map(m => m.id === jarvisMsgId ? { ...m, text: finalResponse } : m));
-            chatEndRef.current?.scrollIntoView({ behavior: "instant" });
-          }
+
+          let pendingNavScreen: string | undefined;
+          let pendingScrollTo: string | undefined;
+          await readNdjsonStream(response.body, (event) => {
+            if (event.type === "text") {
+              finalResponse += event.delta ?? "";
+              setMessages(prev => prev.map(m => m.id === jarvisMsgId ? { ...m, text: finalResponse } : m));
+              chatEndRef.current?.scrollIntoView({ behavior: "instant" });
+            } else if (event.type === "action" && event.action === "navigate") {
+              // Stashed, not applied live — folded into `result` below so
+              // the existing runPipeline choreography (same as the local
+              // engine's nav results) applies it exactly once.
+              pendingNavScreen = event.screen;
+              pendingScrollTo = event.scrollTo ?? undefined;
+            }
+            // "error"/"done" events need no handling here — "error" is
+            // logged server-side, and "done" just marks the end.
+          });
           setIsPythonStreaming(false);
           result = {
             response: finalResponse,
+            navScreen: pendingNavScreen,
+            scrollTo: pendingScrollTo,
             followUps: ["Tell me more", "Explain details"],
             topic: "ai_chat",
             nextRecruiterState: currentRecruiter
@@ -1578,31 +1584,30 @@ export function JarvisAssistant({ onScreenChange, booted, voiceReady = false, ex
           // If browser SpeechRecognition successfully generated a transcript, we don't need ElevenLabs STT
           if (transcriptGeneratedRef.current) return;
 
-          // Otherwise, fall back to ElevenLabs STT
+          // Otherwise, fall back to ElevenLabs STT (proxied server-side — no
+          // API key in the browser; see src/lib/tts.api.ts)
           const audioBlob = new Blob(audioChunksRef.current, { type: "audio/webm" });
           if (audioBlob.size === 0) return;
 
-          const sttKey = getEnv("ELEVENLABS_STT_KEY");
-          if (!sttKey) {
-            console.warn("[Jarvis STT] No ELEVENLABS_STT_KEY found, cannot process fallback speech.");
+          if (!getEnv("STT_ENABLED")) {
+            console.warn("[Jarvis STT] Server STT proxy not configured, cannot process fallback speech.");
             return;
           }
 
-          setVoiceState("thinking");
+          setVoiceState("processing");
           try {
-            const formData = new FormData();
-            formData.append("file", audioBlob, "audio.webm");
-            formData.append("model_id", "scribe_v1");
-
-            const res = await fetch("https://api.elevenlabs.io/v1/speech-to-text", {
-              method: "POST",
-              headers: { "xi-api-key": sttKey },
-              body: formData,
+            const arrayBuffer = await audioBlob.arrayBuffer();
+            const bytes = new Uint8Array(arrayBuffer);
+            let binary = "";
+            const CHUNK = 0x8000;
+            for (let i = 0; i < bytes.length; i += CHUNK) {
+              binary += String.fromCharCode(...bytes.subarray(i, i + CHUNK));
+            }
+            const { sttTranscribe } = await import("@/lib/tts.api");
+            const data = await sttTranscribe({
+              data: { audioB64: btoa(binary), mimeType: "audio/webm" },
             });
 
-            if (!res.ok) throw new Error("ElevenLabs STT API error");
-            const data = await res.json();
-            
             if (data.text && data.text.trim()) {
               handleUserQuery(data.text.trim());
             } else {
@@ -1867,7 +1872,7 @@ export function JarvisAssistant({ onScreenChange, booted, voiceReady = false, ex
 
               <JarvisOrb
                 state={voiceState}
-                onClick={() => setIsOpen(true)}
+                onClick={() => { trackClick("jarvis_open"); setIsOpen(true); }}
                 size={56}
               />
 
@@ -1896,7 +1901,9 @@ export function JarvisAssistant({ onScreenChange, booted, voiceReady = false, ex
                 borderColor: "color-mix(in oklch, var(--rp) 35%, transparent)",
                 boxShadow: "0 0 40px color-mix(in oklch, var(--rp) 15%, transparent), 0 25px 60px oklch(0.04 0.02 260 / 0.9)",
                 backdropFilter: "blur(16px)",
-                maxHeight: isMinimized ? "60px" : "min(85vh, 600px)",
+                // dvh tracks the visual viewport under the mobile URL bar; vh
+                // would let the panel top clip when browser chrome is visible
+                maxHeight: isMinimized ? "60px" : "min(85dvh, 600px)",
                 transition: "max-height 0.35s cubic-bezier(0.4, 0, 0.2, 1)",
               }}
             >
@@ -1937,7 +1944,7 @@ export function JarvisAssistant({ onScreenChange, booted, voiceReady = false, ex
                     id="jarvis-mute-btn"
                     onClick={toggleMute}
                     title={isMuted ? "Unmute" : "Mute"}
-                    className="p-1.5 rounded hover:bg-white/5 transition-colors text-muted-foreground/60 hover:text-foreground"
+                    className="p-2.5 rounded hover:bg-white/5 transition-colors text-muted-foreground/60 hover:text-foreground active:scale-[0.97]"
                   >
                     {isMuted ? <VolumeX size={13} /> : <Volume2 size={13} />}
                   </button>
@@ -1945,7 +1952,7 @@ export function JarvisAssistant({ onScreenChange, booted, voiceReady = false, ex
                     id="jarvis-minimize-btn"
                     onClick={() => setIsMinimized((m) => !m)}
                     title={isMinimized ? "Expand" : "Minimize"}
-                    className="p-1.5 rounded hover:bg-white/5 transition-colors text-muted-foreground/60 hover:text-foreground"
+                    className="p-2.5 rounded hover:bg-white/5 transition-colors text-muted-foreground/60 hover:text-foreground active:scale-[0.97]"
                   >
                     <ChevronDown
                       size={13}
@@ -1961,7 +1968,7 @@ export function JarvisAssistant({ onScreenChange, booted, voiceReady = false, ex
                       window.dispatchEvent(new CustomEvent("jarvis-highlight", { detail: { id: "clear-all" } }));
                     }}
                     title="Close"
-                    className="p-1.5 rounded hover:bg-white/5 transition-colors text-muted-foreground/60 hover:text-destructive"
+                    className="p-2.5 rounded hover:bg-white/5 transition-colors text-muted-foreground/60 hover:text-destructive active:scale-[0.97]"
                   >
                     <X size={13} />
                   </button>

@@ -450,6 +450,53 @@ svg stop { transition: stop-color var(--theme-transition, 850ms) cubic-bezier(0.
 .orbital-ring-spin   { animation: orbitalRingSpin 12s linear infinite; }
 .hero-scroll-bounce  { animation: heroScrollBounce 2s ease-in-out infinite; }
 
+/* ── Desktop orbital: CSS replacements for Framer Motion infinite loops ──
+   These previously ran as per-frame JS on the main thread (~15 concurrent
+   animations). As CSS animations the browser drives them off the React
+   render path. Durations set inline per region intensity. */
+@keyframes corePulse {
+  0%, 100% { transform: scale(1); }
+  50%      { transform: scale(1.08); }
+}
+@keyframes atmoPulse {
+  0%, 100% { opacity: 0.25; }
+  50%      { opacity: 0.45; }
+}
+@keyframes packetTravel {
+  0%   { transform: translate(0, 0); opacity: 0; }
+  15%  { opacity: 1; }
+  100% { transform: translate(var(--pk-dx), var(--pk-dy)); opacity: 0; }
+}
+.core-pulse    { animation: corePulse ease-in-out infinite; }
+/* opacity-only pulse: never animate scale on a blurred layer (forces re-blur per frame) */
+.atmo-pulse    { animation: atmoPulse ease-in-out infinite; }
+.packet-travel { animation: packetTravel ease-in-out infinite; }
+
+/* Systems.tsx connector dot: 8px dot travelling down a 24px connector.
+   Replaces a per-card Framer Motion infinite loop (top + opacity per frame). */
+@keyframes signalDrop {
+  0%   { transform: translate(-50%, -6px); opacity: 0; }
+  15%  { opacity: 1; }
+  100% { transform: translate(-50%, 26px); opacity: 0; }
+}
+.signal-drop { animation: signalDrop linear infinite; }
+
+/* Kubernetes.tsx flow arrow: opacity pulse, previously a Framer infinite loop */
+@keyframes arrowPulse {
+  0%, 100% { opacity: 0.3; }
+  50%      { opacity: 1; }
+}
+.arrow-pulse { animation: arrowPulse 1.5s ease-in-out infinite; }
+
+/* Horizontal scroller affordance: fade both edges so overflow reads as
+   "more content this way". Mask, not overlay — nothing sits above the taps. */
+.scroll-fade-x {
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 16px, #000 calc(100% - 28px), transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0, #000 16px, #000 calc(100% - 28px), transparent 100%);
+  scroll-snap-type: x proximity;
+}
+.scroll-fade-x > * { scroll-snap-align: center; }
+
 @keyframes scanOverlay {
   0% { transform: translateY(-100%); }
   100% { transform: translateY(100%); }
@@ -461,10 +508,21 @@ svg stop { transition: stop-color var(--theme-transition, 850ms) cubic-bezier(0.
   50% { opacity: 0.9; }
 }
 
+/* Keyboard navigation: many HUD buttons remove the default outline with no
+   replacement. Region-themed ring so focus reads as part of the interface. */
+:focus-visible {
+  outline: 2px solid color-mix(in oklch, var(--rp) 70%, transparent);
+  outline-offset: 2px;
+}
+
 /* ── Mobile performance optimizations ─────────────────────────────────────── */
 @media (max-width: 767px) {
   /* Aurora hidden via JSX — belt-and-suspenders CSS fallback */
   .aurora-1, .aurora-2, .aurora-3 { display: none !important; }
+
+  /* iOS Safari zooms the whole page when a focused input has a font-size
+     under 16px — every console/search input on the site is 10–11.5px. */
+  input, textarea, select { font-size: 16px !important; }
 
   /* Strip body grid pattern: 4 gradient layers repaint on every scroll tick */
   body {
@@ -513,7 +571,11 @@ svg stop { transition: stop-color var(--theme-transition, 850ms) cubic-bezier(0.
 @media (prefers-reduced-motion: reduce) {
   .aurora-1, .aurora-2, .aurora-3,
   .hudo-scan,
-  .conduit-flow, .conduit-flow-fast {
+  .conduit-flow, .conduit-flow-fast,
+  .orbital-outer-spin, .orbital-inner-spin, .orbital-ring-spin,
+  .core-pulse, .atmo-pulse, .packet-travel,
+  .signal-drop, .arrow-pulse,
+  .hero-scroll-bounce {
     animation: none !important;
   }
   .region-sweep {

@@ -8,3 +8,5 @@ dist
 .prettierignore
 *.md
 bun.lock
+.env.local
+.env

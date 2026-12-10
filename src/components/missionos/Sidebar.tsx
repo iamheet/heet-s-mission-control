@@ -35,7 +35,7 @@ export function Sidebar() {
   const [active, setActive] = useState("core");
 
   return (
-    <aside className="fixed left-0 top-[72px] z-40 flex h-[calc(100vh-72px)] w-[240px] flex-col p-3">
+    <aside className="fixed left-0 top-[72px] z-40 hidden h-[calc(100vh-72px)] w-[240px] flex-col p-3 lg:flex">
       {/* floating glass panel */}
       <div className="relative flex h-full flex-col overflow-hidden rounded-2xl border border-[rgba(0,229,255,0.16)] bg-[rgba(14,22,35,0.55)] backdrop-blur-xl shadow-[0_18px_50px_-30px_rgba(0,0,0,0.9),0_0_30px_-10px_rgba(0,229,255,0.15)]">
         <div className="mo-grid pointer-events-none absolute inset-0 opacity-[0.25]" />

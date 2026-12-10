@@ -44,7 +44,7 @@ export function Navbar() {
   return (
     <header className="fixed inset-x-0 top-0 z-50 h-[72px] border-b border-[rgba(0,229,255,0.14)] bg-[rgba(5,8,22,0.72)] backdrop-blur-xl">
       <div className="mo-grid pointer-events-none absolute inset-0 opacity-[0.3]" />
-      <div className="relative flex h-full items-center gap-4 px-5">
+      <div className="relative flex h-full items-center gap-3 px-3 sm:gap-4 sm:px-5">
         {/* Product mark */}
         <div className="flex items-center gap-3">
           <HexLogo />
@@ -58,10 +58,10 @@ export function Navbar() {
           </div>
         </div>
 
-        <div className="h-9 w-px bg-cyan-400/15" />
+        <div className="hidden h-9 w-px bg-cyan-400/15 md:block" />
 
         {/* Control center */}
-        <div className="flex items-center gap-3">
+        <div className="hidden items-center gap-3 md:flex">
           <Radar size={22} className="text-cyan-300" style={{ filter: `drop-shadow(0 0 5px ${ACCENT.cyan})` }} />
           <div className="leading-tight">
             <div className="font-display text-base font-bold uppercase tracking-[0.15em] text-white" style={neon(ACCENT.cyan, 5)}>
@@ -108,19 +108,21 @@ export function Navbar() {
             <span className="hidden md:inline">Exit</span>
           </Link>
 
-          <div className="h-9 w-px bg-cyan-400/15" />
+          <div className="hidden items-center gap-3 sm:flex">
+            <div className="h-9 w-px bg-cyan-400/15" />
 
-          <IconButton>
-            <AudioLines size={16} />
-          </IconButton>
-          <IconButton dot>
-            <Bell size={16} />
-          </IconButton>
-          <IconButton>
-            <Bookmark size={16} />
-          </IconButton>
+            <IconButton>
+              <AudioLines size={16} />
+            </IconButton>
+            <IconButton dot>
+              <Bell size={16} />
+            </IconButton>
+            <IconButton>
+              <Bookmark size={16} />
+            </IconButton>
 
-          <div className="h-9 w-px bg-cyan-400/15" />
+            <div className="h-9 w-px bg-cyan-400/15" />
+          </div>
 
           <div className="flex items-center gap-3">
             <div className="relative">

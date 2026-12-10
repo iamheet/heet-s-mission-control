@@ -1,4 +1,5 @@
 import { SectionHeader, Panel } from "./primitives";
+import { trackClick } from "@/lib/tracking";
 
 const CHANNELS = [
   { k: "email", v: "iamheetchokshi@gmail.com", href: "mailto:iamheetchokshi@gmail.com" },
@@ -26,9 +27,10 @@ export function Contact() {
             <ul className="divide-y divide-border/20 font-mono">
               {CHANNELS.map(c => (
                 <li key={c.k}>
-                  <a 
-                    href={c.href} 
+                  <a
+                    href={c.href}
                     target={c.href.startsWith("http") ? "_blank" : undefined}
+                    onClick={() => trackClick(`contact_${c.k}`, "terminal")}
                     className="flex items-center justify-between py-3.5 group hover:px-1 transition-all"
                   >
                     <span className="text-[10px] uppercase tracking-widest text-muted-foreground/60 w-16 sm:w-24 shrink-0 select-none">

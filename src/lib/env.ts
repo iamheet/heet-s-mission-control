@@ -9,25 +9,18 @@
  * Usage:
  *   import { getEnv, initEnv } from "@/lib/env";
  *   await initEnv();              // call once at app boot
- *   const key = getEnv("ELEVENLABS_API_KEY");  // read anytime after init
+ *   const ttsOn = getEnv("TTS_ENABLED");  // read anytime after init
  */
 
 import { getClientConfig } from "./config.api";
 
-// Available runtime config keys
+// Available runtime config keys.
+// SECURITY: only non-secret values belong here — everything is readable in
+// the browser. API keys stay server-side (see tts.api.ts).
 export type EnvKey =
   | "API_URL"
-  | "ELEVENLABS_STT_KEY"
-  | "ELEVENLABS_TTS_KEY_1"
-  | "ELEVENLABS_TTS_KEY_2"
-  | "ELEVENLABS_TTS_KEY_3"
-  | "ELEVENLABS_TTS_KEY_4"
-  | "ELEVENLABS_TTS_KEY_5"
-  | "ELEVENLABS_TTS_KEY_6"
-  | "ELEVENLABS_TTS_KEY_7"
-  | "ELEVENLABS_TTS_KEY_8"
-  | "ELEVENLABS_TTS_KEY_9"
-  | "ELEVENLABS_TTS_KEY_10"
+  | "TTS_ENABLED"
+  | "STT_ENABLED"
   | "ELEVENLABS_VOICE_ID"
   | "PROMETHEUS_URL";
 

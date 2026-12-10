@@ -73,7 +73,7 @@ export function History() {
               value={search}
               onChange={e => setSearch(e.target.value)}
               placeholder="Filter logs (e.g. aws, docker)..."
-              className="bg-transparent border-none outline-none font-mono text-[10px] text-foreground flex-1 placeholder:text-muted-foreground/30"
+              className="bg-transparent border-none outline-none font-mono text-[10px] text-foreground flex-1 min-w-0 placeholder:text-muted-foreground/30"
             />
           </div>
         </div>

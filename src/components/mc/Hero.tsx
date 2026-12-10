@@ -1,31 +1,18 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, type CSSProperties } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { ArrowDown, Command, Terminal as TerminalIcon, Cpu, Globe, Database, Layers, ShieldCheck, Activity } from "lucide-react";
 import { useSimulation, type RegionTheme } from "./regionTheme";
 import { useIsMobile } from "@/hooks/use-mobile";
 
 export function Hero() {
-  const { theme, regionId, simSpeed } = useSimulation();
+  const { theme, regionId } = useSimulation();
   const isMobile = useIsMobile();
 
-  const [metrics, setMetrics] = useState(theme.metrics);
-
-  useEffect(() => {
-    setMetrics(theme.metrics);
-    const interval = Math.max(800, 2000 / simSpeed);
-    const i = setInterval(() => {
-      setMetrics((prev) => ({
-        ...theme.metrics,
-        cpu: Math.max(0, Math.min(100, theme.metrics.cpu + Math.floor(Math.random() * 7 - 3))),
-        memory: Math.max(0, Math.min(100, theme.metrics.memory + Math.floor(Math.random() * 5 - 2))),
-        latencyMs: Math.max(0, theme.metrics.latencyMs + Math.floor(Math.random() * 15 - 7)),
-      }));
-    }, interval);
-    return () => clearInterval(i);
-  }, [theme.metrics, simSpeed]);
+  // Metrics ticker lives inside <MetricsHud/> so its 2s interval re-renders
+  // only that small HUD, not this entire section.
 
   return (
-    <section className="relative min-h-[96vh] flex items-center overflow-hidden pt-12">
+    <section className="relative min-h-[96svh] flex items-center overflow-hidden pt-12">
 
       {/* ── CINEMATIC ATMOSPHERE ─────────────────────────────────── */}
       <div className="pointer-events-none absolute inset-0 -z-10 select-none overflow-hidden">
@@ -225,6 +212,12 @@ export function Hero() {
 
               <a
                 href="#contact"
+                onClick={(e) => {
+                  // Contact lives on the terminal screen, not this one — the
+                  // bare anchor was a dead link. Switch screens instead.
+                  e.preventDefault();
+                  window.dispatchEvent(new CustomEvent("navigate-screen", { detail: { id: "terminal" } }));
+                }}
                 className="group flex items-center gap-3 font-mono text-[10px] uppercase tracking-[0.3em] text-muted-foreground/40 hover:text-foreground/80 transition-all duration-300"
               >
                 <span className="text-foreground/20 group-hover:r-text transition-colors">//</span>
@@ -233,13 +226,15 @@ export function Hero() {
             </motion.div>
           </div>
 
-          {/* ── RIGHT COLUMN: VISUAL SYSTEM + SUBJECT (6/12) ──────────── */}
-          <div className="lg:col-span-6 flex justify-center items-center order-first lg:order-last relative">
-            <div className="relative w-full aspect-square max-w-[620px] flex items-center justify-center">
+          {/* ── RIGHT COLUMN: VISUAL SYSTEM + SUBJECT (6/12) ────────────
+              No order-first on mobile: identity (name, role, CTAs) paints
+              above the fold; the orbital follows. Desktop layout unchanged. */}
+          <div className="lg:col-span-6 flex justify-center items-center relative">
+            <div className="relative w-full aspect-square max-w-[340px] sm:max-w-[620px] flex items-center justify-center">
 
               {/* Orbital System Overlay (Holographic) */}
               <div className="relative z-10 w-full h-full scale-[1.05]">
-                <OrbitalSystem theme={theme} regionId={regionId} isMobile={isMobile} metrics={metrics} />
+                <OrbitalSystem theme={theme} regionId={regionId} isMobile={isMobile} />
               </div>
 
               {/* Floating ID Tag (HUD Detail) */}
@@ -386,7 +381,50 @@ function OrbitalSystemMobile() {
   );
 }
 
-function OrbitalSystem({ theme, regionId, isMobile, metrics }: { theme: RegionTheme; regionId: string; isMobile: boolean; metrics: { cpu: number; memory: number; latencyMs: number } }) {
+// Isolated metrics ticker — owns the 2s interval so the tick re-renders
+// only this HUD block instead of the whole Hero section.
+function MetricsHud({ regionId }: { regionId: string }) {
+  const { theme, simSpeed } = useSimulation();
+  const [metrics, setMetrics] = useState(theme.metrics);
+
+  useEffect(() => {
+    setMetrics(theme.metrics);
+    const interval = Math.max(800, 2000 / simSpeed);
+    const i = setInterval(() => {
+      setMetrics(() => ({
+        ...theme.metrics,
+        cpu: Math.max(0, Math.min(100, theme.metrics.cpu + Math.floor(Math.random() * 7 - 3))),
+        memory: Math.max(0, Math.min(100, theme.metrics.memory + Math.floor(Math.random() * 5 - 2))),
+        latencyMs: Math.max(0, theme.metrics.latencyMs + Math.floor(Math.random() * 15 - 7)),
+      }));
+    }, interval);
+    return () => clearInterval(i);
+  }, [theme.metrics, simSpeed]);
+
+  return (
+    <AnimatePresence mode="wait">
+      <motion.div
+        key={`metrics-hud-${regionId}`}
+        className="absolute -bottom-8 right-0 font-mono text-[9px] space-y-2 text-right pointer-events-none"
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 0.5, y: 0 }}
+        exit={{ opacity: 0, y: -5 }}
+      >
+        <div className="flex flex-col gap-1 border-r-2 r-border pr-4">
+          <div className="r-text font-bold">NODE_STATUS: ONLINE</div>
+          <div className="text-muted-foreground/60">LOAD: {metrics.cpu}%</div>
+          <div className="text-muted-foreground/60">MEM: {metrics.memory}%</div>
+          <div className="text-muted-foreground/60">PING: {metrics.latencyMs}ms</div>
+        </div>
+        <div className="text-[7px] uppercase tracking-widest text-muted-foreground/30">
+          Authenticated as: USER_ROOT
+        </div>
+      </motion.div>
+    </AnimatePresence>
+  );
+}
+
+function OrbitalSystem({ theme, regionId, isMobile }: { theme: RegionTheme; regionId: string; isMobile: boolean }) {
   const [isMounted, setIsMounted] = useState(false);
   useEffect(() => {
     setIsMounted(true);
@@ -412,12 +450,14 @@ function OrbitalSystem({ theme, regionId, isMobile, metrics }: { theme: RegionTh
 
   return (
     <div className="relative w-full aspect-square max-w-[550px] flex items-center justify-center select-none pointer-events-none">
-      <motion.div
-        key={`visual-atmosphere-${regionId}`}
-        className="absolute w-1/2 h-1/2 rounded-full blur-[80px]"
-        style={{ background: `radial-gradient(circle, var(--rp) 45%, transparent 75%)`, opacity: 0.3 }}
-        animate={{ scale: [0.9, 1.15, 0.9], opacity: [0.25, 0.45, 0.25] }}
-        transition={{ duration: speeds.pulse, repeat: Infinity, ease: "easeInOut" }}
+      {/* Atmosphere: opacity-only CSS pulse. The previous Framer scale pulse
+          forced the 80px blur to re-rasterise every frame. */}
+      <div
+        className="absolute w-1/2 h-1/2 rounded-full blur-[80px] atmo-pulse"
+        style={{
+          background: `radial-gradient(circle, var(--rp) 45%, transparent 75%)`,
+          animationDuration: `${speeds.pulse}s`,
+        }}
       />
 
       <svg viewBox="0 0 400 400" className="w-full h-full relative z-10 overflow-visible">
@@ -443,10 +483,10 @@ function OrbitalSystem({ theme, regionId, isMobile, metrics }: { theme: RegionTh
           <circle cx="200" cy="200" r="105" strokeDasharray="4 8" opacity="0.5" />
         </g>
 
-        <motion.g
-          animate={{ rotate: 360 }}
-          transition={{ duration: speeds.outer, repeat: Infinity, ease: "linear" }}
-          style={{ transformOrigin: "200px 200px" }}
+        {/* Outer arc ring — CSS rotation, off the React/JS render path */}
+        <g
+          className="orbital-outer-spin"
+          style={{ transformOrigin: "200px 200px", animationDuration: `${speeds.outer}s`, willChange: "transform" }}
         >
           <path d="M 200,15 A 185,185 0 0,1 385,200" stroke="var(--rp)" strokeWidth="1.5" opacity="0.15" strokeDasharray="5 15" />
           <path d="M 200,385 A 185,185 0 0,1 15,200" stroke="var(--rp)" strokeWidth="1.5" opacity="0.15" strokeDasharray="5 15" />
@@ -459,13 +499,19 @@ function OrbitalSystem({ theme, regionId, isMobile, metrics }: { theme: RegionTh
           {[0, 90, 180, 270].map(deg => (
             <line key={deg} x1="200" y1="10" x2="200" y2="25" stroke="var(--rp)" strokeWidth="1" opacity="0.4" transform={`rotate(${deg}, 200, 200)`} />
           ))}
-        </motion.g>
+        </g>
 
-        <motion.g
-          animate={{ rotate: -360 }}
-          transition={{ duration: speeds.inner, repeat: Infinity, ease: "linear" }}
-          style={{ transformOrigin: "200px 200px" }}
-        >
+        {/* Service nodes — static layer. The previous version rotated this
+            group and counter-rotated every icon+label (12 concurrent JS
+            animations) just to keep labels upright; a slowly spinning dashed
+            orbit circle preserves the sense of motion at zero JS cost. */}
+        <g>
+          <circle
+            cx="200" cy="200" r="145" fill="none" stroke="var(--rp)" strokeWidth="0.6"
+            strokeDasharray="10 14" opacity="0.15"
+            className="orbital-inner-spin"
+            style={{ transformOrigin: "200px 200px", animationDuration: `${speeds.inner}s`, willChange: "transform" }}
+          />
           {services.map((service, i) => {
             const rad = (service.angle * Math.PI) / 180;
             const nx = Math.round((200 + 145 * Math.cos(rad)) * 1e4) / 1e4;
@@ -475,56 +521,41 @@ function OrbitalSystem({ theme, regionId, isMobile, metrics }: { theme: RegionTh
                 <line x1="200" y1="200" x2={nx} y2={ny} stroke="var(--rp)" strokeWidth="0.5" opacity="0.08" strokeDasharray="4 6" />
                 <g transform={`translate(${nx - 20}, ${ny - 23})`}>
                   <use href="#hex-frame" width="40" height="46" filter="url(#systemGlow)" />
-                  <motion.g animate={{ rotate: 360 }} transition={{ duration: speeds.inner, repeat: Infinity, ease: "linear" }} style={{ transformOrigin: "20px 23px" }}>
-                    <service.icon size={12} className="r-text opacity-40" x="14" y="17" />
-                  </motion.g>
-                  <motion.g animate={{ rotate: 360 }} transition={{ duration: speeds.inner, repeat: Infinity, ease: "linear" }} style={{ transformOrigin: "20px 23px" }}>
-                    <text x="20" y="62" textAnchor="middle" fill="var(--rp)" fontSize="8" className="font-mono opacity-60 font-bold tracking-widest uppercase">{service.label}</text>
-                  </motion.g>
+                  <service.icon size={12} className="r-text opacity-40" x="14" y="17" />
+                  <text x="20" y="62" textAnchor="middle" fill="var(--rp)" fontSize="8" className="font-mono opacity-60 font-bold tracking-widest uppercase">{service.label}</text>
                 </g>
-                <motion.circle r="1.8" fill="var(--rp)" filter="url(#systemGlow)"
-                  animate={{ cx: [200, nx], cy: [200, ny], opacity: [0, 1, 0] }}
-                  transition={{ duration: speeds.data, repeat: Infinity, delay: i * 0.7, ease: "easeInOut" }}
+                {/* Data packet: CSS transform animation instead of per-frame cx/cy writes */}
+                <circle
+                  cx="200" cy="200" r="1.8" fill="var(--rp)"
+                  className="packet-travel"
+                  style={{
+                    "--pk-dx": `${(nx - 200).toFixed(2)}px`,
+                    "--pk-dy": `${(ny - 200).toFixed(2)}px`,
+                    animationDuration: `${speeds.data}s`,
+                    animationDelay: `${i * 0.7}s`,
+                    opacity: 0,
+                  } as CSSProperties}
                 />
               </g>
             );
           })}
-        </motion.g>
+        </g>
 
-        <motion.g
-          animate={{ scale: [1, 1.08, 1] }}
-          transition={{ duration: speeds.pulse, repeat: Infinity, ease: "easeInOut" }}
-          style={{ transformOrigin: "200px 200px" }}
+        <g
+          className="core-pulse"
+          style={{ transformOrigin: "200px 200px", animationDuration: `${speeds.pulse}s`, willChange: "transform" }}
         >
           <circle cx="200" cy="200" r="45" fill="url(#systemCore)" opacity="0.8" filter="url(#systemGlow)" />
           <circle cx="200" cy="200" r="30" fill="none" stroke="var(--rp)" strokeWidth="0.5" strokeDasharray="3 6" opacity="0.4" />
-          <motion.circle cx="200" cy="200" r="22" fill="none" stroke="var(--rp)" strokeWidth="1.5" strokeDasharray="15 35"
-            animate={{ rotate: -360 }}
-            transition={{ duration: 12, repeat: Infinity, ease: "linear" }}
+          <circle
+            cx="200" cy="200" r="22" fill="none" stroke="var(--rp)" strokeWidth="1.5" strokeDasharray="15 35"
+            className="orbital-ring-spin"
             style={{ transformOrigin: "200px 200px" }}
           />
-        </motion.g>
+        </g>
       </svg>
 
-      <AnimatePresence mode="wait">
-        <motion.div
-          key={`metrics-hud-${regionId}`}
-          className="absolute -bottom-8 right-0 font-mono text-[9px] space-y-2 text-right pointer-events-none"
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 0.5, y: 0 }}
-          exit={{ opacity: 0, y: -5 }}
-        >
-          <div className="flex flex-col gap-1 border-r-2 r-border pr-4">
-            <div className="r-text font-bold">NODE_STATUS: ONLINE</div>
-            <div className="text-muted-foreground/60">LOAD: {metrics.cpu}%</div>
-            <div className="text-muted-foreground/60">MEM: {metrics.memory}%</div>
-            <div className="text-muted-foreground/60">PING: {metrics.latencyMs}ms</div>
-          </div>
-          <div className="text-[7px] uppercase tracking-widest text-muted-foreground/30">
-            Authenticated as: USER_ROOT
-          </div>
-        </motion.div>
-      </AnimatePresence>
+      <MetricsHud regionId={regionId} />
     </div>
   );
 }

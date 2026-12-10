@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState, useEffect, useMemo, memo } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { useState, useEffect, useMemo, memo, lazy, Suspense } from "react";
+import { AnimatePresence, motion, MotionConfig } from "framer-motion";
 import { BootSequence } from "@/components/mc/BootSequence";
 import { TopBar } from "@/components/mc/TopBar";
 import { Hero } from "@/components/mc/Hero";
@@ -15,8 +15,14 @@ import { Systems } from "@/components/mc/Systems";
 import { Kubernetes } from "@/components/mc/Kubernetes";
 import { Terminal } from "@/components/mc/Terminal";
 import { Contact } from "@/components/mc/Contact";
-import { RecruiterBriefing } from "@/components/mc/RecruiterBriefing";
-import { JarvisAssistant } from "@/components/mc/JarvisAssistant";
+// Code-split: JarvisAssistant is ~2,300 lines and RecruiterBriefing only
+// appears on demand — neither needs to be in the initial bundle.
+const RecruiterBriefing = lazy(() =>
+  import("@/components/mc/RecruiterBriefing").then((m) => ({ default: m.RecruiterBriefing })),
+);
+const JarvisAssistant = lazy(() =>
+  import("@/components/mc/JarvisAssistant").then((m) => ({ default: m.JarvisAssistant })),
+);
 import { Briefcase, Activity, Server, Database, Command, UserCheck, LayoutDashboard } from "lucide-react";
 import {
   SimMetaContext, SimThemeContext,
@@ -25,6 +31,7 @@ import {
 } from "@/components/mc/regionTheme";
 import { RegionTransition } from "@/components/mc/RegionTransition";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { trackPageView, trackClick } from "@/lib/tracking";
 
 // Memoized screen components — prevent re-render when parent Home() re-renders
 // due to regionId/simSpeed/activeScreen state changes.
@@ -33,9 +40,9 @@ const MissionScreen = memo(function MissionScreen() {
     <div className="space-y-12 pb-20">
       <Hero />
       <div className="grid lg:grid-cols-12 gap-6">
-        <div className="lg:col-span-12"><Overview /></div>
-        <div className="lg:col-span-6"><Deployment /></div>
-        <div className="lg:col-span-6"><Observability /></div>
+        <div className="lg:col-span-12 min-w-0"><Overview /></div>
+        <div className="lg:col-span-6 min-w-0"><Deployment /></div>
+        <div className="lg:col-span-6 min-w-0"><Observability /></div>
       </div>
     </div>
   );
@@ -45,8 +52,8 @@ const InfraScreen = memo(function InfraScreen() {
   return (
     <div className="space-y-12 pb-20">
       <div className="grid lg:grid-cols-12 gap-8 items-start">
-        <div className="lg:col-span-7"><InfraMap /></div>
-        <div className="lg:col-span-5"><Kubernetes /></div>
+        <div className="lg:col-span-7 min-w-0"><InfraMap /></div>
+        <div className="lg:col-span-5 min-w-0"><Kubernetes /></div>
       </div>
     </div>
   );
@@ -56,8 +63,8 @@ const ProjectsScreen = memo(function ProjectsScreen() {
   return (
     <div className="space-y-12 pb-20">
       <div className="grid lg:grid-cols-12 gap-8">
-        <div className="lg:col-span-12"><Systems /></div>
-        <div className="lg:col-span-12"><History /></div>
+        <div className="lg:col-span-12 min-w-0"><Systems /></div>
+        <div className="lg:col-span-12 min-w-0"><History /></div>
       </div>
     </div>
   );
@@ -90,9 +97,12 @@ const OperatorScreen = memo(function OperatorScreen({ onBriefing }: { onBriefing
 
 const TerminalScreen = memo(function TerminalScreen() {
   return (
+    // min-w-0: grid items default to min-width:auto, so the terminal's
+    // intrinsic content width (mono input at 16px) can blow the track past
+    // the viewport on phones
     <div className="grid lg:grid-cols-12 gap-8 pb-20">
-      <div className="lg:col-span-7"><Terminal /></div>
-      <div className="lg:col-span-5"><Contact /></div>
+      <div className="lg:col-span-7 min-w-0"><Terminal /></div>
+      <div className="lg:col-span-5 min-w-0"><Contact /></div>
     </div>
   );
 });
@@ -136,6 +146,12 @@ function Home() {
     }
   }, [activeScreen, booted]);
 
+  // Every screen is a "page" in this SPA — track the initial load and every
+  // screen change (nav click, Jarvis navigation, Hero CTA, etc.).
+  useEffect(() => {
+    if (booted) trackPageView(activeScreen);
+  }, [activeScreen, booted]);
+
   useEffect(() => {
     if (typeof window !== "undefined") {
       if ("scrollRestoration" in window.history) {
@@ -143,6 +159,17 @@ function Home() {
       }
       window.scrollTo(0, 0);
     }
+  }, []);
+
+  // In-page components (e.g. the Hero "Uplink Channel" CTA) switch screens
+  // by event so they don't need the setter threaded through props.
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const id = (e as CustomEvent).detail?.id;
+      if (typeof id === "string") setActiveScreen(id);
+    };
+    window.addEventListener("navigate-screen", handler);
+    return () => window.removeEventListener("navigate-screen", handler);
   }, []);
 
   // Load runtime config, then preload ElevenLabs greeting during boot sequence
@@ -187,6 +214,9 @@ function Home() {
     : { duration: 0.45, ease: [0.22, 1, 0.36, 1] as any };
 
   return (
+    // reducedMotion="user": every Framer animation site-wide honors the OS
+    // prefers-reduced-motion setting (the CSS keyframes already do)
+    <MotionConfig reducedMotion="user">
     <SimMetaContext.Provider value={metaValue}>
       <SimThemeContext.Provider value={themeValue}>
         <RegionVarsApplier regionId={regionId} />
@@ -233,12 +263,15 @@ function Home() {
             </AnimatePresence>
           </main>
 
-          {/* JARVIS AI Voice Assistant */}
-          <JarvisAssistant onScreenChange={setActiveScreen} booted={booted} />
+          {/* JARVIS AI Voice Assistant — lazy chunk, loads while the boot
+              screen is showing instead of blocking first paint */}
+          <Suspense fallback={null}>
+            <JarvisAssistant onScreenChange={setActiveScreen} booted={booted} />
+          </Suspense>
 
           <div className="fixed bottom-6 left-6 z-[90] font-mono text-xs select-none">
             <button
-              onClick={() => setShowBriefing(true)}
+              onClick={() => { trackClick("briefing_open", activeScreen); setShowBriefing(true); }}
               className="flex items-center gap-2 rounded-full border border-purple/50 bg-black/60 px-3 py-2 sm:px-4 sm:py-2.5 text-foreground hover:text-purple hover:border-purple transition-all duration-300 shadow-glow focus:outline-none focus:ring-1 focus:ring-purple"
               style={{ boxShadow: "0 0 15px oklch(0.7 0.22 295 / 0.15)" }}
             >
@@ -248,10 +281,15 @@ function Home() {
           </div>
 
           <AnimatePresence>
-            {showBriefing && <RecruiterBriefing onClose={() => setShowBriefing(false)} />}
+            {showBriefing && (
+              <Suspense fallback={null}>
+                <RecruiterBriefing onClose={() => setShowBriefing(false)} />
+              </Suspense>
+            )}
           </AnimatePresence>
         </div>
       </SimThemeContext.Provider>
     </SimMetaContext.Provider>
+    </MotionConfig>
   );
 }

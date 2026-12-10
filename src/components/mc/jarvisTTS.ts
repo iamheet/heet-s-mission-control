@@ -1,6 +1,13 @@
 import { getEnv } from "@/lib/env";
+import { ttsSynthesize } from "@/lib/tts.api";
 
-const DEFAULT_VOICE_ID = "pNInz6obpgDQGcFmaJgB"; // Adam (ElevenLabs preset)
+// ElevenLabs requests are proxied through the server (tts.api.ts) so no
+// API key ever reaches the browser. This module only handles playback,
+// caching and the SpeechSynthesis fallback. Voice selection also lives
+// server-side.
+function elevenLabsEnabled(): boolean {
+  return Boolean(getEnv("TTS_ENABLED"));
+}
 
 // In-memory cache for decoded AudioBuffers
 const audioCache = new Map<string, AudioBuffer>();
@@ -18,6 +25,11 @@ function processQueue() {
   if (isSpeaking || speechQueue.length === 0) return;
   const item = speechQueue.shift()!;
   isSpeaking = true;
+  // Prefetch the next chunk's audio while this one plays, so there's no
+  // ElevenLabs round-trip gap between sentences.
+  if (speechQueue.length > 0 && elevenLabsEnabled()) {
+    fetchAndDecode(speechQueue[0].text).catch(() => {});
+  }
   _speakNow(item.text, item.onStart, () => { isSpeaking = false; item.onEnd?.(); processQueue(); }, item.onError);
 }
 
@@ -29,6 +41,52 @@ export function enqueueSpeak(text: string, onStart?: () => void, onEnd?: () => v
 export function clearQueue() {
   speechQueue.length = 0;
   isSpeaking = false;
+}
+
+/**
+ * Splits text into sentence-sized chunks for incremental TTS playback.
+ * Short trailing fragments (e.g. a dangling clause) are merged into the
+ * previous chunk so we never fire an ElevenLabs request for a couple of words.
+ */
+function splitIntoSentences(text: string): string[] {
+  const trimmed = text.trim();
+  if (!trimmed) return [];
+  const raw = trimmed.match(/[^.!?]+[.!?]+(?:\s+|$)|[^.!?]+$/g) ?? [trimmed];
+  const merged: string[] = [];
+  for (const part of raw) {
+    const s = part.trim();
+    if (!s) continue;
+    if (merged.length > 0 && merged[merged.length - 1].length < 40) {
+      merged[merged.length - 1] = `${merged[merged.length - 1]} ${s}`;
+    } else {
+      merged.push(s);
+    }
+  }
+  return merged.length ? merged : [trimmed];
+}
+
+/**
+ * Speaks text sentence-by-sentence via the queue instead of one giant
+ * ElevenLabs request — audio starts after the first sentence synthesizes
+ * instead of after the entire (possibly paragraph-long) response does.
+ */
+export function speakChunked(
+  text: string,
+  onStart?: () => void,
+  onEnd?: () => void,
+  onError?: (err: any) => void
+) {
+  stop();
+  const chunks = splitIntoSentences(text);
+  if (chunks.length === 0) return;
+  chunks.forEach((chunk, i) => {
+    enqueueSpeak(
+      chunk,
+      i === 0 ? onStart : undefined,
+      i === chunks.length - 1 ? onEnd : undefined,
+      i === 0 ? onError : undefined
+    );
+  });
 }
 
 // Cached selected voice — set once by initVoice(), reused by all speak() calls
@@ -69,11 +127,9 @@ export function printTimingTable() {
 export function initVoice(onReady: () => void): Promise<string | null> {
   recordTiming("Voice initialization start");
 
-  // Check if ElevenLabs is configured (API Key present)
-  // Check if ElevenLabs is configured (API Key present)
-  const apiKey = getEnv("ELEVENLABS_TTS_KEY_1") || getEnv("ELEVENLABS_TTS_KEY_2");
-  if (apiKey) {
-    recordTiming("ElevenLabs API Key detected. Initializing Web Audio API context.");
+  // Check if the server-side ElevenLabs proxy is available
+  if (elevenLabsEnabled()) {
+    recordTiming("ElevenLabs proxy available. Initializing Web Audio API context.");
     try {
       const ctx = getAudioContext();
       if (ctx.state === "suspended") {
@@ -344,128 +400,39 @@ export function stop() {
 }
 
 /**
- * TTS Cooldown Cache: Tracks keys that failed (e.g. quota exceeded).
- * key -> timestamp of failure.
- */
-const failedKeys = new Map<string, number>();
-const COOLDOWN_MS = 15 * 60 * 1000; // 15 minutes
-
-/**
- * Helper to fetch, decode, and cache speech from ElevenLabs
- * Supports automatic 9-tier key rotation with a 15-minute cooldown.
+ * Fetches speech audio from the server-side ElevenLabs proxy, decodes and
+ * caches it. Key rotation + cooldown now live on the server (tts.api.ts).
  */
 async function fetchAndDecode(text: string): Promise<AudioBuffer> {
-  const allKeys = [
-    getEnv("ELEVENLABS_TTS_KEY_1"),
-    getEnv("ELEVENLABS_TTS_KEY_2"),
-    getEnv("ELEVENLABS_TTS_KEY_3"),
-    getEnv("ELEVENLABS_TTS_KEY_4"),
-    getEnv("ELEVENLABS_TTS_KEY_5"),
-    getEnv("ELEVENLABS_TTS_KEY_6"),
-    getEnv("ELEVENLABS_TTS_KEY_7"),
-    getEnv("ELEVENLABS_TTS_KEY_8"),
-    getEnv("ELEVENLABS_TTS_KEY_9"),
-    getEnv("ELEVENLABS_TTS_KEY_10"),
-  ].filter(Boolean) as string[];
-
-  if (allKeys.length === 0) {
-    throw new Error("No ElevenLabs TTS keys configured.");
+  if (!elevenLabsEnabled()) {
+    throw new Error("ElevenLabs TTS is not configured.");
   }
 
-  const voiceId = getEnv("ELEVENLABS_VOICE_ID") || DEFAULT_VOICE_ID;
   const normalized = normalizeText(text);
   const cached = audioCache.get(normalized);
   if (cached) return cached;
 
-  const now = Date.now();
-  
-  // Filter out keys that are in cooldown
-  const keys = allKeys.filter(k => {
-    const failedAt = failedKeys.get(k);
-    if (!failedAt) return true;
-    if (now - failedAt > COOLDOWN_MS) {
-      failedKeys.delete(k); // cooldown expired
-      return true;
-    }
-    return false;
+  const { audioB64 } = await ttsSynthesize({ data: { text } });
+  const binary = atob(audioB64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+
+  const ctx = getAudioContext();
+  // Use standard Promise wrapper for decodeAudioData to support Safari
+  const audioBuffer = await new Promise<AudioBuffer>((resolve, reject) => {
+    ctx.decodeAudioData(bytes.buffer, resolve, reject);
   });
 
-  if (keys.length === 0) {
-    throw new Error("All available ElevenLabs TTS keys are currently in cooldown.");
-  }
-
-  for (let i = 0; i < keys.length; i++) {
-    const key = keys[i];
-    const keyIndex = allKeys.indexOf(key) + 1; // 1-indexed for logging
-    console.log(`[TTS] Using key #${keyIndex} for: "${text.substring(0, 30)}..."`);
-
-    try {
-      const response = await fetch(
-        `https://api.elevenlabs.io/v1/text-to-speech/${voiceId}/stream?output_format=mp3_44100_128`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "xi-api-key": key,
-          },
-          body: JSON.stringify({
-            text: text,
-            model_id: "eleven_flash_v2_5",
-            voice_settings: {
-              stability: 0.5,
-              similarity_boost: 0.75,
-            },
-          }),
-        }
-      );
-
-      if (!response.ok) {
-        const errorText = await response.text();
-        failedKeys.set(key, Date.now()); // Mark key as failed
-        
-        if (i < keys.length - 1) {
-          const nextKeyIndex = allKeys.indexOf(keys[i + 1]) + 1;
-          console.warn(`[TTS] Key #${keyIndex} failed (${response.status}) – switching to key #${nextKeyIndex}`);
-          continue;
-        }
-        
-        console.warn(`[TTS] All ElevenLabs keys unavailable – using SpeechSynthesis fallback`);
-        throw new Error(`ElevenLabs API returned ${response.status}: ${errorText}`);
-      }
-
-      const arrayBuffer = await response.arrayBuffer();
-      const ctx = getAudioContext();
-      // Use standard Promise wrapper for decodeAudioData to support Safari
-      const audioBuffer = await new Promise<AudioBuffer>((resolve, reject) => {
-        ctx.decodeAudioData(arrayBuffer, resolve, reject);
-      });
-      
-      audioCache.set(normalized, audioBuffer);
-      return audioBuffer;
-    } catch (err) {
-      // Mark network errors as failures too
-      failedKeys.set(key, Date.now());
-      
-      if (i < keys.length - 1) {
-        const nextKeyIndex = allKeys.indexOf(keys[i + 1]) + 1;
-        console.warn(`[TTS] Key #${keyIndex} failed (Network/Other) – switching to key #${nextKeyIndex}`);
-        continue;
-      }
-      console.warn(`[TTS] All ElevenLabs keys unavailable – using SpeechSynthesis fallback`);
-      throw err;
-    }
-  }
-
-  throw new Error("Unexpected failure in fetchAndDecode");
+  audioCache.set(normalized, audioBuffer);
+  return audioBuffer;
 }
 
 /**
  * Preloads the greeting message during boot sequence
  */
 export async function preloadGreeting(text: string): Promise<void> {
-  const apiKey = getEnv("ELEVENLABS_TTS_KEY_1") || getEnv("ELEVENLABS_TTS_KEY_2");
-  if (!apiKey) {
-    console.warn("[JarvisTTS] Missing ElevenLabs API key, preloading skipped. Falling back to browser SpeechSynthesis.");
+  if (!elevenLabsEnabled()) {
+    console.warn("[JarvisTTS] ElevenLabs not configured, preloading skipped. Falling back to browser SpeechSynthesis.");
     return;
   }
 
@@ -553,8 +520,7 @@ function _speakNow(
   onEnd?: () => void,
   onError?: (err: any) => void
 ) {
-  const apiKey = getEnv("ELEVENLABS_TTS_KEY_1") || getEnv("ELEVENLABS_TTS_KEY_2");
-  if (!apiKey) {
+  if (!elevenLabsEnabled()) {
     speakWithSpeechSynthesis(text, onStart, onEnd, onError);
     return;
   }
@@ -591,10 +557,8 @@ export function speak(
 ) {
   stop();
 
-  const apiKey = getEnv("ELEVENLABS_TTS_KEY_1") || getEnv("ELEVENLABS_TTS_KEY_2");
-
-  // Fallback if no key is configured
-  if (!apiKey) {
+  // Fallback if the server-side proxy is not configured
+  if (!elevenLabsEnabled()) {
     speakWithSpeechSynthesis(text, onStart, onEnd, onError);
     return;
   }

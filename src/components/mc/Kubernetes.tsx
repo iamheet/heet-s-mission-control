@@ -284,13 +284,13 @@ export function Kubernetes() {
 function Arrow() {
   return (
     <svg width="24" height="10" viewBox="0 0 24 10" className="opacity-60 select-none">
-      <motion.path 
-        d="M2 5 H22 M18 1 L22 5 L18 9" 
-        stroke="var(--rp)" 
-        strokeWidth="1" 
-        fill="none" 
-        animate={{ opacity: [0.3, 1, 0.3] }} 
-        transition={{ duration: 1.5, repeat: Infinity }} 
+      {/* CSS opacity pulse (arrow-pulse) — was a Framer infinite loop */}
+      <path
+        d="M2 5 H22 M18 1 L22 5 L18 9"
+        stroke="var(--rp)"
+        strokeWidth="1"
+        fill="none"
+        className="arrow-pulse"
       />
     </svg>
   );

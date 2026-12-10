@@ -242,21 +242,28 @@ export function Reveal({ children, delay = 0 }: { children: ReactNode; delay?: n
 }
 
 export function AnimatedNumber({ value, suffix = "", decimals = 0 }: { value: number; suffix?: string; decimals?: number }) {
-  const [v, setV] = useState(0);
+  const ref = useRef<HTMLSpanElement>(null);
+  const displayed = useRef(0);
+  // Write textContent directly in the rAF loop — setState here re-rendered
+  // this component ~90 times per animation, and one of these runs in every
+  // metric card, restarting on each metrics-interval tick.
   useEffect(() => {
-    let raf = 0; 
-    const start = performance.now(); 
+    let raf = 0;
+    const from = displayed.current;
+    const start = performance.now();
     const dur = 1500;
     const tick = (t: number) => {
       const p = Math.min(1, (t - start) / dur);
       const eased = 1 - Math.pow(1 - p, 4); // Quartic ease out
-      setV(value * eased);
+      const v = from + (value - from) * eased;
+      displayed.current = v;
+      if (ref.current) ref.current.textContent = `${v.toFixed(decimals)}${suffix}`;
       if (p < 1) raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [value]);
-  return <span>{v.toFixed(decimals)}{suffix}</span>;
+  }, [value, suffix, decimals]);
+  return <span ref={ref}>{displayed.current.toFixed(decimals)}{suffix}</span>;
 }
 
 export function Metric({ label, value, suffix, decimals = 0, accent = "cyan", spark }: { label: string; value: number; suffix?: string; decimals?: number; accent?: "cyan" | "purple" | "success" | "warning"; spark?: number[] }) {

@@ -1,7 +1,9 @@
+import json
 import os
-import asyncio
+import threading
 import time
 from collections import defaultdict
+from datetime import date
 
 from fastapi import FastAPI, Request, HTTPException
 from fastapi.responses import StreamingResponse
@@ -14,20 +16,49 @@ load_dotenv_done = True  # already handled in engine.py
 # ── Config ────────────────────────────────────────────────────────────────────
 ALLOWED_ORIGINS = os.getenv("ALLOWED_ORIGINS", "http://localhost:5173").split(",")
 RATE_LIMIT_RPM  = int(os.getenv("RATE_LIMIT_RPM", "30"))   # requests per minute per IP
+SEARCH_DAILY_CAP = int(os.getenv("SEARCH_DAILY_CAP", "20"))  # per-IP-per-day, per budgeted tool
 MAX_INPUT_LEN   = 500
 
 # ── Rate limiter (in-memory, per IP) ─────────────────────────────────────────
+# Starlette runs sync generators via iterate_in_threadpool, so concurrent
+# requests genuinely execute on separate threads — this store needs a lock
+# (pre-existing gap, fixed here while touching this file).
+_rate_lock = threading.Lock()
 _rate_store: dict[str, list[float]] = defaultdict(list)
+
 
 def is_rate_limited(ip: str) -> bool:
     now = time.time()
     window = 60.0
-    timestamps = [t for t in _rate_store[ip] if now - t < window]
-    _rate_store[ip] = timestamps
-    if len(timestamps) >= RATE_LIMIT_RPM:
-        return True
-    _rate_store[ip].append(now)
-    return False
+    with _rate_lock:
+        timestamps = [t for t in _rate_store[ip] if now - t < window]
+        if len(timestamps) >= RATE_LIMIT_RPM:
+            _rate_store[ip] = timestamps
+            return True
+        timestamps.append(now)
+        _rate_store[ip] = timestamps
+        return False
+
+
+# ── Per-(ip, tool_name)-per-day budget — separate from the general rate
+# limit above. Protects paid/metered tools (web search, visitor-alert email)
+# from being drained by one abusive visitor, independent of normal chat
+# throughput. Resets implicitly by bucketing on the UTC date.
+_budget_lock = threading.Lock()
+_budget_store: dict[tuple[str, str, date], int] = defaultdict(int)
+
+
+def make_tool_budget(ip: str):
+    def _consume(tool_name: str) -> bool:
+        today = date.today()
+        key = (ip, tool_name, today)
+        with _budget_lock:
+            if _budget_store[key] >= SEARCH_DAILY_CAP:
+                return False
+            _budget_store[key] += 1
+            return True
+    return _consume
+
 
 # ── App ───────────────────────────────────────────────────────────────────────
 app = FastAPI(
@@ -48,6 +79,7 @@ app.add_middleware(
 # ── Request model ─────────────────────────────────────────────────────────────
 class ChatRequest(BaseModel):
     message: str
+    session_id: str = "unknown"
 
     @field_validator("message")
     @classmethod
@@ -59,6 +91,11 @@ class ChatRequest(BaseModel):
             raise ValueError(f"Message too long. Max {MAX_INPUT_LEN} characters.")
         return v
 
+    @field_validator("session_id")
+    @classmethod
+    def validate_session_id(cls, v: str) -> str:
+        return (v or "unknown")[:100]
+
 # ── Routes ────────────────────────────────────────────────────────────────────
 @app.post("/chat")
 async def chat_endpoint(request: Request, body: ChatRequest):
@@ -67,15 +104,18 @@ async def chat_endpoint(request: Request, body: ChatRequest):
     if is_rate_limited(ip):
         raise HTTPException(status_code=429, detail="Too many requests. Please slow down.")
 
+    tool_budget = make_tool_budget(ip)
+
     def generate_response():
         try:
-            for token in jarvis_engine.generate_stream(body.message):
-                yield token
+            for event in jarvis_engine.generate_stream(body.message, session_id=body.session_id, tool_budget=tool_budget):
+                yield json.dumps(event) + "\n"
         except Exception as e:
             print(f"[!] Stream error: {e}")
-            yield "\n[JARVIS encountered an internal error. Please try again.]"
+            yield json.dumps({"type": "error", "message": "internal error"}) + "\n"
+            yield json.dumps({"type": "done"}) + "\n"
 
-    return StreamingResponse(generate_response(), media_type="text/plain")
+    return StreamingResponse(generate_response(), media_type="application/x-ndjson")
 
 
 @app.get("/status")
@@ -91,6 +131,13 @@ async def get_status():
             k for k in [os.getenv("GEMINI_API_KEY_1"), os.getenv("GEMINI_API_KEY_2")]
             if k and k.strip() not in ("", "your_gemini_api_key_here")
         ]),
+        "tools": {
+            "web_search": bool(os.getenv("TAVILY_API_KEY")),
+            "live_metrics": bool(os.getenv("PROMETHEUS_URL")),
+            "navigate": True,
+            "notify_heet": bool(os.getenv("RESEND_API_KEY") and os.getenv("ALERT_EMAIL_TO")),
+        },
+        "rag": bool(os.getenv("MONGODB_URI")),
         "ready": True,
     }
 

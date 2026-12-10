@@ -1,9 +1,9 @@
 import { useEffect, useState, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Cpu, Globe, Sliders, ChevronDown, FileDown, Sparkles } from "lucide-react";
-import { Link } from "@tanstack/react-router";
+import { Cpu, Globe, Sliders, ChevronDown, FileDown } from "lucide-react";
 import { Logo } from "./Logo";
 import { useSimulation, REGION_THEMES, REGION_ORDER, type SimSpeed } from "./regionTheme";
+import { trackClick } from "@/lib/tracking";
 
 const SPEEDS: { val: SimSpeed; label: string; desc: string }[] = [
   { val: 0.1, label: "PAUSED", desc: "No updates" },
@@ -25,12 +25,36 @@ interface TopBarProps {
   onScreenChange: (id: string) => void;
 }
 
-export function TopBar({ activeScreen, onScreenChange }: TopBarProps) {
+// Isolated 1s clock — only this tiny span re-renders every second,
+// not the whole TopBar with its motion layout elements.
+function UtcClock() {
   const [time, setTime] = useState("");
+  useEffect(() => {
+    const t = () => setTime(new Date().toUTCString().split(" ").slice(4, 5)[0] + " UTC");
+    t();
+    const i = setInterval(t, 1000);
+    return () => clearInterval(i);
+  }, []);
+  return <span className="text-muted-foreground/60">{time}</span>;
+}
+
+export function TopBar({ activeScreen, onScreenChange }: TopBarProps) {
   const [hoveredNav, setHoveredNav] = useState<string | null>(null);
-  const [scrollProgress, setScrollProgress] = useState(0);
   const [showConfig, setShowConfig] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const progressRef = useRef<HTMLDivElement>(null);
+  const mobileNavRef = useRef<HTMLElement>(null);
+
+  // Mobile nav overflows at narrow widths — keep the active item in view
+  // when the screen changes (tap on an edge item, Jarvis navigation, etc.)
+  useEffect(() => {
+    const nav = mobileNavRef.current;
+    if (!nav) return;
+    const activeBtn = nav.querySelector<HTMLButtonElement>(`[data-nav="${activeScreen}"]`);
+    if (!activeBtn) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    activeBtn.scrollIntoView({ inline: "center", block: "nearest", behavior: reduce ? "auto" : "smooth" });
+  }, [activeScreen]);
 
   const { regionId, theme, simSpeed, setRegion, setSimSpeed } = useSimulation();
 
@@ -46,23 +70,27 @@ export function TopBar({ activeScreen, onScreenChange }: TopBarProps) {
     return () => document.removeEventListener("mousedown", handler);
   }, [showConfig]);
 
+  // Scroll progress: write directly to the DOM inside rAF. Setting React
+  // state here re-rendered the entire TopBar (nav + motion layout pills)
+  // on every scroll event — the main source of scroll jank.
   useEffect(() => {
-    const t = () => setTime(new Date().toUTCString().split(" ").slice(4, 5)[0] + " UTC");
-    t();
-    const i = setInterval(t, 1000);
-    return () => clearInterval(i);
-  }, []);
-
-  // Track page scroll progress percentage
-  useEffect(() => {
-    const handleScrollProgress = () => {
+    let raf = 0;
+    const update = () => {
+      raf = 0;
       const totalHeight = document.documentElement.scrollHeight - window.innerHeight;
-      if (totalHeight > 0) setScrollProgress((window.scrollY / totalHeight) * 100);
+      if (totalHeight > 0 && progressRef.current) {
+        progressRef.current.style.width = `${(window.scrollY / totalHeight) * 100}%`;
+      }
     };
-    // passive: true — lets the browser scroll without waiting for this handler
-    window.addEventListener("scroll", handleScrollProgress, { passive: true });
-    handleScrollProgress();
-    return () => window.removeEventListener("scroll", handleScrollProgress);
+    const onScroll = () => {
+      if (!raf) raf = requestAnimationFrame(update);
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    update();
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      if (raf) cancelAnimationFrame(raf);
+    };
   }, []);
 
   const handleSpeedChange = (speedVal: SimSpeed) => {
@@ -140,36 +168,13 @@ export function TopBar({ activeScreen, onScreenChange }: TopBarProps) {
 
         {/* Right: Resume + HUD Controls + Status + Time */}
         <div className="flex items-center gap-2 sm:gap-4">
-          {/* JARVIS Button */}
-          <Link
-            to="/mission-os"
-            className="relative flex items-center gap-1.5 rounded border px-2 sm:px-3 py-1.5 text-[9px] sm:text-[10px] font-mono font-bold uppercase tracking-widest transition-all duration-300 overflow-hidden group shrink-0"
-            style={{
-              borderColor: "color-mix(in oklch, var(--rp) 50%, transparent)",
-              background: "color-mix(in oklch, var(--rp) 8%, transparent)",
-              color: "var(--rp)",
-              boxShadow: "0 0 12px color-mix(in oklch, var(--rp) 20%, transparent)",
-            }}
-            onMouseEnter={e => {
-              (e.currentTarget as HTMLAnchorElement).style.background = "color-mix(in oklch, var(--rp) 18%, transparent)";
-              (e.currentTarget as HTMLAnchorElement).style.boxShadow = "0 0 20px color-mix(in oklch, var(--rp) 40%, transparent)";
-            }}
-            onMouseLeave={e => {
-              (e.currentTarget as HTMLAnchorElement).style.background = "color-mix(in oklch, var(--rp) 8%, transparent)";
-              (e.currentTarget as HTMLAnchorElement).style.boxShadow = "0 0 12px color-mix(in oklch, var(--rp) 20%, transparent)";
-            }}
-          >
-            <span className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-300" style={{ background: "linear-gradient(90deg, transparent, color-mix(in oklch, var(--rp) 10%, transparent), transparent)" }} />
-            <Sparkles size={11} className="animate-pulse" />
-            <span className="hidden sm:inline">JARVIS</span>
-          </Link>
-
           {/* Resume Download */}
           <a
             href="/resume/Heet_Chokshi_Resume.pdf"
             target="_blank"
             download="Heet_Chokshi_Resume.pdf"
-            className="flex items-center gap-1.5 rounded border border-purple/40 hover:border-purple/70 bg-purple/10 px-2 sm:px-2.5 py-1.5 text-[9px] sm:text-[10px] text-purple hover:text-white transition-all cursor-pointer font-mono font-bold led shrink-0"
+            onClick={() => trackClick("resume_download", activeScreen)}
+            className="flex items-center gap-1.5 rounded border border-purple/40 hover:border-purple/70 bg-purple/10 px-2.5 py-2 sm:py-1.5 text-[9px] sm:text-[10px] text-purple hover:text-white transition-all cursor-pointer font-mono font-bold led shrink-0"
           >
             <FileDown size={11} className="text-purple led" /> 
             <span className="hidden sm:inline">RESUME</span>
@@ -179,7 +184,7 @@ export function TopBar({ activeScreen, onScreenChange }: TopBarProps) {
           <div className="relative" ref={dropdownRef}>
             <button
               onClick={() => setShowConfig(!showConfig)}
-              className="flex items-center gap-1.5 rounded border bg-black/25 px-2 sm:px-2.5 py-1.5 text-[9px] sm:text-[10px] transition-colors cursor-pointer shrink-0"
+              className="flex items-center gap-1.5 rounded border bg-black/25 px-2.5 py-2 sm:py-1.5 text-[9px] sm:text-[10px] transition-colors cursor-pointer shrink-0"
               style={{
                 borderColor: showConfig ? 'var(--badge-border)' : "oklch(0.27 0.03 260 / 40%)",
                 color: showConfig ? 'var(--badge-text)' : "oklch(0.65 0.03 255)",
@@ -326,20 +331,22 @@ export function TopBar({ activeScreen, onScreenChange }: TopBarProps) {
               />
               <span style={{ color: statusBadge.color }}>{statusBadge.label}</span>
             </span>
-            <span className="text-muted-foreground/60">{time}</span>
+            <UtcClock />
           </div>
         </div>
       </div>
 
-      {/* Mobile horizontal nav */}
-      <nav className="flex lg:hidden items-center gap-1 overflow-x-auto px-4 py-2 border-t border-border/20 scrollbar-none bg-black/10 select-none">
+      {/* Mobile horizontal nav — scroll-fade-x masks the edges so overflow
+          reads as "more items this way"; snap keeps flicks on whole items */}
+      <nav ref={mobileNavRef} className="flex lg:hidden items-center gap-1 overflow-x-auto scroll-fade-x px-4 py-1.5 border-t border-border/20 scrollbar-none bg-black/10 select-none">
         {NAV_ITEMS.map(s => {
           const isActive = activeScreen === s.id;
           return (
             <button
               key={s.id}
+              data-nav={s.id}
               onClick={() => onScreenChange(s.id)}
-              className={`relative shrink-0 px-3 py-1.5 text-[9.5px] uppercase tracking-wider transition-colors duration-200 z-10 cursor-pointer ${
+              className={`relative shrink-0 px-3.5 py-2.5 text-[10px] uppercase tracking-wider transition-colors duration-200 z-10 cursor-pointer active:scale-[0.97] ${
                 isActive ? "font-bold text-foreground" : "text-muted-foreground/60"
               }`}
               style={{ color: isActive ? 'var(--reactor-core)' : undefined }}
@@ -358,13 +365,13 @@ export function TopBar({ activeScreen, onScreenChange }: TopBarProps) {
         })}
       </nav>
 
-      {/* Scroll progress line — region accent colored */}
+      {/* Scroll progress line — width driven imperatively via rAF, no re-render */}
       <div
+        ref={progressRef}
         className="absolute bottom-0 left-0 h-[1.5px]"
         style={{
-          width: `${scrollProgress}%`,
+          width: "0%",
           background: `linear-gradient(90deg, var(--reactor-core), var(--reactor-ring))`,
-          transition: "width 0.1s ease-out",
         }}
       />
     </header>

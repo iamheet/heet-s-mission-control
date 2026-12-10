@@ -164,7 +164,7 @@ export function Overview() {
                   <li
                     key={i}
                     onClick={() => triggerHighlight(a.target)}
-                    className="flex items-center justify-between gap-3 text-muted-foreground border border-border/20 bg-black/15 rounded p-2.5 cursor-pointer transition-all duration-300 group"
+                    className="flex items-center justify-between gap-3 text-muted-foreground border border-border/20 bg-black/15 rounded p-2.5 cursor-pointer transition-all duration-300 group active:scale-[0.98]"
                     onMouseEnter={e => {
                       (e.currentTarget as HTMLElement).style.borderColor = 'var(--badge-border)';
                       (e.currentTarget as HTMLElement).style.color = 'var(--badge-text)';

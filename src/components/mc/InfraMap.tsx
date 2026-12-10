@@ -1,9 +1,10 @@
 import { motion, AnimatePresence } from "framer-motion";
 import { SectionHeader, StatusDot } from "./primitives";
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import { Server, Shield, Globe, Cpu, Database, Activity, Terminal } from "lucide-react";
 import { useSimulation, REGION_THEMES, REGION_ORDER } from "./regionTheme";
 import { useJarvisHighlight } from "@/hooks/useJarvisHighlight";
+import { useIsMobile } from "@/hooks/use-mobile";
 
 interface NodeData {
   id: string;
@@ -45,6 +46,7 @@ const REGION_LOAD_OFFSETS: Record<string, number> = {
 export function InfraMap() {
   const [hoveredNode, setHoveredNode] = useState<string | null>(null);
   const { theme, regionId, setRegion, simSpeed } = useSimulation();
+  const isMobile = useIsMobile();
 
   const nodeMap = Object.fromEntries(NODES.map(n => [n.id, n]));
   const loadOffset = REGION_LOAD_OFFSETS[regionId] ?? 0;
@@ -91,7 +93,7 @@ export function InfraMap() {
             <button
               key={rid}
               onClick={() => setRegion(rid)}
-              className="relative flex items-center gap-2 rounded border px-3 py-1.5 font-mono text-[10px] uppercase tracking-wider transition-all duration-300 cursor-pointer focus:outline-none"
+              className="relative flex items-center gap-2 rounded border px-3 py-2 font-mono text-[10px] uppercase tracking-wider transition-all duration-300 cursor-pointer active:scale-[0.97]"
                 style={{
                   borderColor: isActive ? 'var(--badge-border)' : "oklch(0.27 0.03 260 / 40%)",
                   background: isActive ? 'var(--badge-bg)' : "oklch(0 0 0 / 0%)",
@@ -184,22 +186,22 @@ export function InfraMap() {
                     style={{ transition: "stroke 0.4s ease, stroke-width 0.3s ease" }}
                   />
 
-                  {/* Flowing packet pulse */}
-                  <motion.circle
+                  {/* Flowing packet pulse — CSS transform animation (same
+                      --pk-dx/--pk-dy recipe as the Hero orbital packets)
+                      instead of per-frame Framer cx/cy interpolation */}
+                  <circle
+                    cx={fromNode.x}
+                    cy={fromNode.y}
                     r="0.5"
                     fill={'var(--packet-fill)'}
-                    className="led"
-                    animate={{
-                      cx: [fromNode.x, toNode.x],
-                      cy: [fromNode.y, toNode.y],
-                      opacity: [0, 1, 0]
-                    }}
-                    transition={{
-                      duration: 1.8 / Math.max(0.1, simSpeed),
-                      repeat: Infinity,
-                      delay: i * 0.3,
-                      ease: "linear"
-                    }}
+                    className="led packet-travel"
+                    style={{
+                      "--pk-dx": `${(toNode.x - fromNode.x).toFixed(2)}px`,
+                      "--pk-dy": `${(toNode.y - fromNode.y).toFixed(2)}px`,
+                      animationDuration: `${1.8 / Math.max(0.1, simSpeed)}s`,
+                      animationDelay: `${i * 0.3}s`,
+                      opacity: 0,
+                    } as CSSProperties}
                   />
                 </g>
               );
@@ -213,8 +215,15 @@ export function InfraMap() {
                   key={node.id}
                   onMouseEnter={() => setHoveredNode(node.id)}
                   onMouseLeave={() => setHoveredNode(null)}
+                  // plain select, not toggle: touch taps fire a synthetic
+                  // mouseenter (which already selects) right before click —
+                  // a toggle would immediately deselect on every first tap
+                  onClick={() => setHoveredNode(node.id)}
                   className="cursor-pointer"
                 >
+                  {/* Invisible enlarged hit area — touch targets on the visible
+                      4.5-unit circle are ~16px at 360px wide */}
+                  <circle cx={node.x} cy={node.y} r="8" fill="transparent" />
                   {/* Glow circle overlay on hover */}
                   <circle
                     cx={node.x} cy={node.y}
@@ -234,11 +243,12 @@ export function InfraMap() {
                     style={{ transition: "fill 0.4s ease" }}
                   />
 
-                  {/* Node label text */}
+                  {/* Node label text — 1.9 viewBox units ≈ 6.8px at a 360px
+                      viewport; bump on mobile so labels stay legible */}
                   <text
-                    x={node.x} y={node.y + 6.8}
+                    x={node.x} y={node.y + (isMobile ? 7.6 : 6.8)}
                     textAnchor="middle"
-                    fontSize="1.9"
+                    fontSize={isMobile ? 3 : 1.9}
                     className="font-mono fill-foreground/80 font-bold uppercase tracking-wider"
                   >
                     {node.label}

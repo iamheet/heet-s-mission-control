@@ -206,7 +206,11 @@ export function Terminal() {
               <div
                 key={i}
                 className={`${isIn ? "r-text" : "text-foreground/90"
-                  } leading-relaxed whitespace-pre-wrap ${(isLogo || isTable) ? "text-[8px] sm:text-[10px] leading-tight font-bold font-mono overflow-x-auto select-all" : ""
+                  } leading-relaxed ${(isLogo || isTable)
+                    // whitespace-pre (not pre-wrap): the 75-char ASCII tables must
+                    // scroll horizontally on narrow screens, never wrap into hash
+                    ? "whitespace-pre text-[8px] sm:text-[10px] leading-tight font-bold font-mono overflow-x-auto select-all"
+                    : "whitespace-pre-wrap"
                   }`}
               >
                 {isIn ? (
@@ -233,7 +237,7 @@ export function Terminal() {
               value={val}
               onChange={e => setVal(e.target.value)}
               onKeyDown={handleKeyDown}
-              className="flex-1 bg-transparent border-none outline-none text-foreground caret-(--rp) font-mono"
+              className="flex-1 min-w-0 bg-transparent border-none outline-none text-foreground caret-(--rp) font-mono"
               placeholder="type commands here (e.g. about, skills)..."
             />
             <button type="submit" className="text-muted-foreground/45 hover:r-text p-1 rounded hover:bg-white/5 transition-colors cursor-pointer">
@@ -252,7 +256,7 @@ export function Terminal() {
               <button
                 key={cmd}
                 onClick={() => executeCommand(cmd)}
-                className="flex items-center gap-1 px-3 py-1 rounded border border-border/40 hover:r-border r-bg hover:r-bg-md text-muted-foreground hover:text-foreground font-mono text-[9px] uppercase tracking-wider transition-all duration-200 cursor-pointer"
+                className="flex items-center gap-1 px-3 py-1.5 rounded border border-border/40 hover:r-border r-bg hover:r-bg-md text-muted-foreground hover:text-foreground font-mono text-[9px] uppercase tracking-wider transition-all duration-200 cursor-pointer active:scale-[0.97]"
               >
                 <Play size={8} className="r-text" /> {cmd}
               </button>

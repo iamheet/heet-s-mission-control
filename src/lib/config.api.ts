@@ -13,19 +13,13 @@ export const getClientConfig = createServerFn({ method: "GET" }).handler(
     // Use dynamic import to access process in the server context
     const env = typeof process !== "undefined" ? process.env : ({} as Record<string, string | undefined>);
 
+    // SECURITY: never return API keys here — everything in this object is
+    // fetched by the browser. ElevenLabs calls are proxied via tts.api.ts,
+    // so the client only needs to know whether the features are available.
     return {
       API_URL: env.VITE_API_URL || env.API_URL || "http://localhost:8000",
-      ELEVENLABS_STT_KEY: env.ELEVENLABS_STT_KEY || "",
-      ELEVENLABS_TTS_KEY_1: env.ELEVENLABS_TTS_KEY_1 || "",
-      ELEVENLABS_TTS_KEY_2: env.ELEVENLABS_TTS_KEY_2 || "",
-      ELEVENLABS_TTS_KEY_3: env.ELEVENLABS_TTS_KEY_3 || "",
-      ELEVENLABS_TTS_KEY_4: env.ELEVENLABS_TTS_KEY_4 || "",
-      ELEVENLABS_TTS_KEY_5: env.ELEVENLABS_TTS_KEY_5 || "",
-      ELEVENLABS_TTS_KEY_6: env.ELEVENLABS_TTS_KEY_6 || "",
-      ELEVENLABS_TTS_KEY_7: env.ELEVENLABS_TTS_KEY_7 || "",
-      ELEVENLABS_TTS_KEY_8: env.ELEVENLABS_TTS_KEY_8 || "",
-      ELEVENLABS_TTS_KEY_9: env.ELEVENLABS_TTS_KEY_9 || "",
-      ELEVENLABS_TTS_KEY_10: env.ELEVENLABS_TTS_KEY_10 || "",
+      TTS_ENABLED: Boolean(env.ELEVENLABS_TTS_KEY_1 || env.ELEVENLABS_TTS_KEY_2) ? "1" : "",
+      STT_ENABLED: env.ELEVENLABS_STT_KEY ? "1" : "",
       ELEVENLABS_VOICE_ID: env.ELEVENLABS_VOICE_ID || env.VITE_ELEVENLABS_VOICE_ID || "pNInz6obpgDQGcFmaJgB",
       PROMETHEUS_URL: env.PROMETHEUS_URL || env.VITE_PROMETHEUS_URL || "http://prometheus-svc:9090",
     };

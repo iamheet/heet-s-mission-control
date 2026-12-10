@@ -67,7 +67,7 @@ export function TechMatrix() {
               const filtered = TECH.filter(t => tab.id === "all" || t.cat === tab.id);
               if (filtered.length > 0) setActiveTech(filtered[0]);
             }}
-            className={`shrink-0 flex items-center gap-1.5 px-3 py-2 font-mono text-[9px] uppercase tracking-wider rounded border cursor-pointer transition-all duration-300 ${
+            className={`shrink-0 flex items-center gap-1.5 px-3 py-2 font-mono text-[9px] uppercase tracking-wider rounded border cursor-pointer transition-all duration-300 active:scale-[0.97] ${
               activeTab === tab.id 
                 ? "r-chip r-text-glow shadow-glow" 
                 : "border-border/30 hover:r-border text-muted-foreground hover:text-foreground"
@@ -92,6 +92,7 @@ export function TechMatrix() {
                       key={t.name}
                       onMouseEnter={() => setActiveTech(t)}
                       onFocus={() => setActiveTech(t)}
+                      onClick={() => setActiveTech(t)}
                       layout
                       initial={{ opacity: 0, scale: 0.9 }}
                       animate={{ opacity: 1, scale: 1 }}

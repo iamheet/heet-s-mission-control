@@ -51,7 +51,7 @@ export function RecruiterBriefing({ onClose }: BriefingProps) {
         initial={{ opacity: 0, scale: 0.95, y: 20 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.95, y: 20 }}
-        className="glass w-full max-w-5xl rounded-lg border r-border shadow-glow relative z-10 flex flex-col max-h-[90vh] md:max-h-[85vh] overflow-hidden"
+        className="glass w-full max-w-5xl rounded-lg border r-border shadow-glow relative z-10 flex flex-col max-h-[90dvh] md:max-h-[85dvh] overflow-hidden"
       >
         {/* Border corner markers */}
         <span className="absolute top-2 left-2 font-mono text-[8px] r-text opacity-40">HUD_SYS_V2.4</span>
@@ -60,7 +60,7 @@ export function RecruiterBriefing({ onClose }: BriefingProps) {
         {/* Close Button */}
         <button
           onClick={onClose}
-          className="absolute top-3 right-3 text-muted-foreground hover:r-text hover:r-border border border-border/40 p-1.5 rounded bg-black/30 transition-colors z-20"
+          className="absolute top-3 right-3 text-muted-foreground hover:r-text hover:r-border border border-border/40 p-2.5 rounded bg-black/30 transition-colors z-20 active:scale-[0.97]"
         >
           <X size={16} />
         </button>
@@ -234,6 +234,7 @@ export function RecruiterBriefing({ onClose }: BriefingProps) {
                 <a
                   href="https://github.com/iamheet"
                   target="_blank"
+                  rel="noopener noreferrer"
                   className="flex items-center gap-2 border border-border/60 hover:border-success/60 rounded px-2 py-1.5 hover:bg-success/5 transition-all text-muted-foreground hover:text-foreground"
                 >
                   <Github size={12} className="text-success" /> GitHub Vault
@@ -241,6 +242,7 @@ export function RecruiterBriefing({ onClose }: BriefingProps) {
                 <a
                   href="https://www.linkedin.com/in/iamheetchokshi/"
                   target="_blank"
+                  rel="noopener noreferrer"
                   className="flex items-center gap-2 border border-border/60 hover:r-border rounded px-2 py-1.5 hover:r-bg transition-all text-muted-foreground hover:text-foreground"
                 >
                   <Linkedin size={12} className="r-text" /> LinkedIn Link

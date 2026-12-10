@@ -38,3 +38,15 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Terraform (backend/infra/oci) — provider binaries, state (holds resource
+# metadata), and local plan/working files. .terraform.lock.hcl IS tracked.
+backend/infra/**/.terraform/
+backend/infra/**/*.tfstate
+backend/infra/**/*.tfstate.*
+backend/infra/**/errored.tfstate
+backend/infra/**/*.tfplan
+
+# Python bytecode cache
+__pycache__/
+*.pyc

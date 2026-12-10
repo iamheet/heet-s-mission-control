@@ -1,4 +1,3 @@
-import { motion } from "framer-motion";
 import { SectionHeader, Panel, StatusDot } from "./primitives";
 import { useState, useEffect } from "react";
 import { Activity, Users, Send, Database } from "lucide-react";
@@ -163,19 +162,19 @@ function SystemCard({ s }: { s: Sys }) {
               </span>
             </div>
             
-            {/* Pulsing signal dot passing down */}
+            {/* Pulsing signal dot passing down — CSS keyframe (signal-drop),
+                not a Framer infinite loop: up to 12 of these run at once */}
             {idx < s.nodes.length - 1 && (
               <div className="relative my-1.5 h-6 mx-auto w-[1px] bg-gradient-to-b from-border/50 to-transparent">
-                <motion.div 
-                  className="absolute left-1/2 -translate-x-1/2 h-2 w-2 rounded-full led"
-                  style={{ background: s.color, boxShadow: `0 0 6px ${s.color}` }}
-                  animate={{ top: ["-10%", "110%"], opacity: [0, 1, 0] }}
-                  transition={{ 
-                    duration: 1.4 / Math.max(0.1, simSpeed), 
-                    repeat: Infinity, 
-                    delay: idx * 0.25, 
-                    ease: "linear" 
-                  }} 
+                <div
+                  className="absolute top-0 left-1/2 h-2 w-2 rounded-full led signal-drop"
+                  style={{
+                    background: s.color,
+                    boxShadow: `0 0 6px ${s.color}`,
+                    animationDuration: `${1.4 / Math.max(0.1, simSpeed)}s`,
+                    animationDelay: `${idx * 0.25}s`,
+                    opacity: 0,
+                  }}
                 />
               </div>
             )}
