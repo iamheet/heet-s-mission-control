@@ -109,7 +109,7 @@ TECHNICAL SKILLS:
 - AI/ML: OpenAI APIs, LLM integration
 
 PROJECTS:
-1. Mission OS (iamheet.in) - This portfolio. Interactive DevOps Mission Control built with React/TanStack, Docker, deployed on AWS EC2.
+1. Mission OS (iamheet.in) - This portfolio. Interactive DevOps Mission Control built with React/TanStack and Docker. (For exactly how YOU — the AI agent — are deployed, see "ABOUT YOURSELF" below, not this line — it can differ from the main site's own hosting.)
 2. CryptoNexusAI (crypto-nexus.in) - AI cryptocurrency analytics with OpenAI integration, Next.js, Docker, AWS EC2.
 3. Royal Stay (royalstay.me) - Hotel booking platform, React, Node.js, MongoDB, hosted on Azure.
 4. LearnWithH - Financial blogging platform, React, Supabase.
