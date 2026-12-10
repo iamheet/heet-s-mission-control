@@ -44,7 +44,7 @@ interface SpeechRecognition extends EventTarget {
   onerror:   ((event: SpeechRecognitionErrorEvent) => void) | null;
   onend:     (() => void) | null;
 }
-declare var SpeechRecognition: { new(): SpeechRecognition };
+declare const SpeechRecognition: { new(): SpeechRecognition };
 declare global {
   interface Window {
     SpeechRecognition:        { new(): SpeechRecognition };
@@ -1272,8 +1272,8 @@ export function JarvisAssistant({ onScreenChange, booted, voiceReady = false, ex
   // â”€â”€ TTS Normalizer â€” converts written text to phonetically smooth speech â”€â”€â”€â”€â”€â”€
   function toSpokenText(raw: string): string {
     return raw
-      .replace(/HEET[Â·â€¢\-]?OS/gi,        "Heet OS")
-      .replace(/HEET[Â·â€¢\-]?AI/gi,        "Heet AI")
+      .replace(/HEET[Â·â€¢-]?OS/gi,        "Heet OS")
+      .replace(/HEET[Â·â€¢-]?AI/gi,        "Heet AI")
       .replace(/HEET\.AI/gi,             "Heet AI")
       .replace(/HEETÂ·OS/gi,              "Heet OS")
       .replace(/J\.A\.R\.V\.I\.S/gi,     "Jarvis")
@@ -1443,6 +1443,7 @@ export function JarvisAssistant({ onScreenChange, booted, voiceReady = false, ex
 
           let pendingNavScreen: string | undefined;
           let pendingScrollTo: string | undefined;
+          let pendingFollowUps: string[] = ["Tell me more", "Explain details"];
           await readNdjsonStream(response.body, (event) => {
             if (event.type === "text") {
               finalResponse += event.delta ?? "";
@@ -1454,6 +1455,11 @@ export function JarvisAssistant({ onScreenChange, booted, voiceReady = false, ex
               // engine's nav results) applies it exactly once.
               pendingNavScreen = event.screen;
               pendingScrollTo = event.scrollTo ?? undefined;
+            } else if (event.type === "followups" && Array.isArray(event.suggestions) && event.suggestions.length > 0) {
+              // Model-generated, specific to this exchange — replaces the
+              // generic fallback above. Falls back to it if the model ever
+              // omits the line (see FOLLOWUPS_PATTERN in engine.py).
+              pendingFollowUps = event.suggestions;
             }
             // "error"/"done" events need no handling here — "error" is
             // logged server-side, and "done" just marks the end.
@@ -1463,7 +1469,7 @@ export function JarvisAssistant({ onScreenChange, booted, voiceReady = false, ex
             response: finalResponse,
             navScreen: pendingNavScreen,
             scrollTo: pendingScrollTo,
-            followUps: ["Tell me more", "Explain details"],
+            followUps: pendingFollowUps,
             topic: "ai_chat",
             nextRecruiterState: currentRecruiter
           };

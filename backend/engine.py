@@ -1,5 +1,6 @@
 from dotenv import load_dotenv
 import os
+import re
 import itertools
 import threading
 
@@ -175,6 +176,13 @@ INSTRUCTIONS:
   backtick code spans, bullet lists, or headers. Your text is both displayed
   in a chat bubble and read aloud by text-to-speech, and literal asterisks
   or backticks would show up on screen and get spoken aloud verbatim.
+- After your spoken answer, on its own final line, suggest exactly 2 short
+  follow-up questions this specific visitor would plausibly ask next, given
+  what you just discussed — not generic ones. Format that line EXACTLY as:
+  FOLLOWUPS: first follow-up question | second follow-up question
+  This line is parsed out and never shown or spoken as-is, so always include
+  it, even for short answers or refusals (use on-topic suggestions if you
+  declined something).
 """
 
 
@@ -200,6 +208,22 @@ def classify_query(user_input: str) -> str:
 
 def sanitize_input(user_input: str) -> str:
     return user_input.strip()[:MAX_INPUT_CHARS]
+
+
+FOLLOWUPS_PATTERN = re.compile(r"\n?FOLLOWUPS:\s*(.+?)\s*$", re.IGNORECASE | re.DOTALL)
+
+
+def _extract_followups(text: str) -> tuple[str, list[str]]:
+    """Strips the trailing 'FOLLOWUPS: a | b' line the model is instructed to
+    append (see SYSTEM_PROMPT), returning (clean_text, [suggestions]).
+    Falls back to an empty list if the model forgot the line — the chat
+    bubble/TTS must never see the raw marker either way."""
+    match = FOLLOWUPS_PATTERN.search(text)
+    if not match:
+        return text, []
+    clean = text[:match.start()].rstrip()
+    suggestions = [s.strip() for s in match.group(1).split("|") if s.strip()]
+    return clean, suggestions[:3]  # cap defensively even though we ask for 2
 
 
 def _chunk_text(text: str, words_per_chunk: int = TEXT_CHUNK_WORDS):
@@ -436,9 +460,12 @@ class JarvisEngine:
                 print(f"[ROUTE] Gemini agent loop crashed: {e}")
 
             if final_text is not None:
-                for piece in _chunk_text(final_text):
+                clean_text, followups = _extract_followups(final_text)
+                if followups:
+                    yield {"type": "followups", "suggestions": followups}
+                for piece in _chunk_text(clean_text):
                     yield {"type": "text", "delta": piece}
-                store_chat_exchange(session_id, user_input, final_text, embed_client)
+                store_chat_exchange(session_id, user_input, clean_text, embed_client)
                 yield {"type": "done"}
                 return
 
