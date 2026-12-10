@@ -295,6 +295,7 @@ class JarvisEngine:
                 tool_name = fc.name
                 args = dict(fc.args or {})
 
+                print(f"[TOOL] Calling {tool_name}({args})")
                 if tool_name in BUDGETED_TOOLS and tool_budget is not None and not tool_budget(tool_name):
                     result = {"error": "daily quota reached for this tool — answer from existing knowledge instead"}
                 else:
@@ -309,6 +310,7 @@ class JarvisEngine:
                             result = func(**args)
                         except Exception as e:
                             result = {"error": str(e)}
+                print(f"[TOOL] {tool_name} -> {result}")
 
                 if tool_name == "navigate_screen" and result.get("ok"):
                     yield {
