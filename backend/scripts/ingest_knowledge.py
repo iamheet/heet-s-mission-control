@@ -27,27 +27,107 @@ from rag import _knowledge_collection, embed_text  # noqa: E402
 
 CHUNKS = [
     ("identity", (
-        "Heet Chokshi is a Software & DevOps Engineer based in Ahmedabad, "
-        "Gujarat, India, with professional experience at Softedge Infotech. "
-        "He holds a Master of Computer Applications (MCA) and is currently "
-        "available for new Software Engineer and DevOps opportunities."
+        "Heet Chokshi is an AWS DevOps Engineer, AWS Certified, with about "
+        "1.5 years of experience, based in Ahmedabad, Gujarat, India. He "
+        "designs, deploys and runs cloud infrastructure — VPC and subnet "
+        "layouts, EC2, ALB, RDS, ECR and IAM — provisioned with Terraform "
+        "and delivered through CI/CD with verification and rollback. He is "
+        "looking to move into customer-facing AWS architecture work, "
+        "turning requirements into a sound design, and is currently "
+        "available for new opportunities. Contact: iamheetchokshi@gmail.com, "
+        "+91 90996 66950."
     )),
     ("skills", (
-        "Heet's technical skills: Cloud — AWS (EC2, VPC, S3, IAM, Route53), "
-        "Azure. DevOps — Docker, Kubernetes, GitHub Actions, Nginx, Linux "
-        "Administration. Monitoring — Prometheus, Grafana. Backend — "
-        "Node.js, Python, FastAPI. Frontend — React, Next.js, TanStack. "
-        "Databases — MongoDB, PostgreSQL, MySQL, Supabase, Redis. "
-        "AI/ML — OpenAI APIs, LLM integration."
+        "Heet's technical skills: AWS & Architecture — EC2, VPC and "
+        "subnets, Security Groups and NACLs, ALB and target groups, NAT "
+        "Gateway, IAM and OIDC, S3, ECR, RDS with snapshots, Google Cloud "
+        "Compute Engine, Linux administration. IaC & Configuration — "
+        "Terraform (state management, modules, remote backends), Ansible "
+        "(playbooks, roles, inventory). Containers & Orchestration — "
+        "Docker multi-stage builds, Kubernetes/k3s (kubectl, Deployments, "
+        "Namespaces, ConfigMaps, Services), Traefik ingress. CI/CD — "
+        "GitHub Actions with OIDC auth to AWS (no static keys), Jenkins, "
+        "Git, automated build/test/deploy with verification and rollback. "
+        "Observability — Prometheus, Grafana, Node Exporter, cAdvisor, "
+        "Loki/Promtail, alerting and dashboards. AI/LLM — Ollama "
+        "self-hosted LLM deployment, LLM guardrails. Networking & Web — "
+        "TCP/IP, DNS, load balancing, Nginx reverse proxy and HTTPS "
+        "termination, Let's Encrypt/Certbot, REST APIs, Node.js, React.js. "
+        "Languages & Databases — Bash, Python, JavaScript, TypeScript, "
+        "SQL, PostgreSQL, MongoDB, MySQL."
+    )),
+    ("certifications-education", (
+        "Heet holds two AWS certifications: AWS Certified Cloud "
+        "Practitioner (CLF-C02) and AWS Certified AI Practitioner "
+        "(AIF-C01). His education is a B.Tech in Computer Science & "
+        "Engineering from Indrashil University, Kadi."
+    )),
+    ("experience-qryx", (
+        "Heet's current role: DevOps Engineer (Contract) at QRYX, since "
+        "September 2026, based in Ahmedabad. He built a GitHub Actions CD "
+        "pipeline for an internal operations platform — unit tests and a "
+        "migration check on a throwaway PostgreSQL database, a Docker "
+        "image build pushed to Amazon ECR, and deployment using "
+        "OIDC-based AWS authentication with no static AWS keys. He added "
+        "real release safety to the pipeline: a migration dry-run, an "
+        "automatic RDS snapshot before schema changes, post-deployment "
+        "verification, a Playwright browser smoke test, automatic "
+        "rollback to the previous image on failure, and Slack alerts. He "
+        "also develops and deploys full-stack web and mobile applications "
+        "for client projects end-to-end, and manages environment "
+        "configuration, releases, and production hosting."
+    )),
+    ("experience-strivedge", (
+        "Heet worked as a DevOps Engineer at Strivedge from April 2026 to "
+        "September 2026, in Ahmedabad. He provisioned and managed AWS "
+        "infrastructure — EC2 instances, security groups, VPC subnets — "
+        "across production and staging environments using Terraform, "
+        "with remote state and versioned modules enabling reviewable, "
+        "incremental changes. He automated server configuration and "
+        "deployments with Ansible playbooks covering package "
+        "installation, user management, service restarts, and file "
+        "distribution. He built and maintained Jenkins pipelines "
+        "integrated with Git, triggering automated build, test, and "
+        "deploy workflows on every commit, and troubleshot production "
+        "incidents using logs and system metrics."
+    )),
+    ("experience-softedge", (
+        "Heet worked as a Software/DevOps Engineer at Softedge Infotech "
+        "from July 2025 to April 2026, in Ahmedabad. He provisioned and "
+        "administered AWS EC2 environments for multiple production "
+        "applications, including instance setup, security groups, and "
+        "SSH key management. He configured Nginx reverse proxies routing "
+        "traffic to Node.js and Next.js services, with HTTP-to-HTTPS "
+        "redirects and TLS termination. He containerized services with "
+        "Docker multi-stage builds to reduce image size, and built "
+        "GitHub Actions CI/CD pipelines automating build, lint, and "
+        "deploy on every merge to main."
+    )),
+    ("project-ollama-llm-deployment", (
+        "Heet deployed a self-hosted LLM using Ollama and integrated it "
+        "with a client website in production, with guardrails enabled — "
+        "the service runs stably."
+    )),
+    ("project-k3s-cluster-cryptojacking", (
+        "Heet built and operates a production-style self-hosted "
+        "Kubernetes (k3s) cluster on Google Cloud Platform from scratch — "
+        "this is the real infrastructure behind iamheet.in, which runs on "
+        "it with Let's Encrypt SSL via Certbot. The cluster runs a "
+        "containerized Jenkins CI/CD pipeline and a full monitoring stack "
+        "(Prometheus, Grafana, Node Exporter, cAdvisor, Loki/Promtail). "
+        "He personally detected and mitigated a LIVE cryptojacking attack "
+        "on this personal cluster using Prometheus alerts, resolving it "
+        "in approximately 5 minutes, and separately recovered "
+        "independently from a Traefik ingress outage."
     )),
     ("project-mission-os", (
         "Mission OS (iamheet.in) is Heet's own portfolio — an interactive "
         "DevOps Mission Control platform built with React/TanStack and "
-        "Framer Motion, containerized with Docker, and deployed on AWS "
-        "EC2. It visualizes cloud infrastructure, deployment workflows, "
-        "observability, AI-assisted navigation (Jarvis), and production "
-        "environments. Request flow: Users -> React / Vite Client -> "
-        "Terminal Command Bus -> Metrics Aggregator -> Local Browser."
+        "Framer Motion, containerized with Docker. It visualizes cloud "
+        "infrastructure, deployment workflows, observability, "
+        "AI-assisted navigation (Jarvis), and production environments. "
+        "Request flow: Users -> React / Vite Client -> Terminal Command "
+        "Bus -> Metrics Aggregator -> Local Browser."
     )),
     ("project-cryptonexusai", (
         "CryptoNexusAI (crypto-nexus.in) is an AI-powered cryptocurrency "
@@ -66,18 +146,11 @@ CHUNKS = [
         "LearnWithH is a financial blogging platform built with React.js, "
         "Supabase authentication, and a PostgreSQL database."
     )),
-    ("experience", (
-        "At Softedge Infotech, Heet worked as a Software & DevOps Engineer: "
-        "writing APIs, migrating legacy systems to Docker containers, "
-        "configuring secure AWS environments, building GitHub Actions "
-        "CI/CD pipelines, and setting up Prometheus/Grafana metrics and "
-        "alerting."
-    )),
     ("contact", (
-        "Heet can be contacted by email at iamheetchokshi@gmail.com, on "
-        "LinkedIn at linkedin.com/in/iamheetchokshi, or on GitHub at "
-        "github.com/iamheet. He is open to Software Engineer and DevOps "
-        "roles."
+        "Heet can be contacted by email at iamheetchokshi@gmail.com, by "
+        "phone at +91 90996 66950, on LinkedIn at "
+        "linkedin.com/in/iamheetchokshi, or on GitHub at github.com/iamheet. "
+        "He is open to AWS DevOps and cloud architecture roles."
     )),
 ]
 
