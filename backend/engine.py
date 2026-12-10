@@ -1,6 +1,7 @@
 from dotenv import load_dotenv
 import os
 import re
+import time
 import itertools
 import threading
 
@@ -307,10 +308,29 @@ class JarvisEngine:
             if any(fallback_model in n for n in names):
                 print(f"[+] Ollama fallback model ready: {fallback_model}")
                 self.ollama_ready = True
+                self._warm_up_ollama(fallback_model)
             else:
                 print(f"[!] Ollama fallback model not found: {fallback_model} - run: ollama pull {fallback_model}")
         except Exception as e:
             print(f"[!] Ollama not running or host unreachable at {OLLAMA_HOST}: {e}")
+
+    def _warm_up_ollama(self, model: str):
+        """Loads the model into memory now, at startup, instead of making the
+        first real visitor eat a ~60s cold-load penalty (confirmed: a cold
+        llama3.2:3b load took ~58s on this VM's 4 vCPUs vs ~5s once warm).
+        OLLAMA_KEEP_ALIVE is set to 24h on the Ollama service so it then stays
+        loaded; this call just forces that load to happen now."""
+        try:
+            t0 = time.time()
+            ollama_client.chat(
+                model=model,
+                messages=[{"role": "user", "content": "hi"}],
+                keep_alive="24h",
+                options={"num_predict": 1},
+            )
+            print(f"[+] Ollama warm-up complete in {time.time() - t0:.1f}s")
+        except Exception as e:
+            print(f"[!] Ollama warm-up failed (will retry lazily on first request): {e}")
 
     def _init_gemini(self):
         if not GEMINI_AVAILABLE:
@@ -450,6 +470,7 @@ class JarvisEngine:
                     {"role": "system", "content": system_instruction},
                     {"role": "user",   "content": user_input},
                 ],
+                keep_alive="24h",
                 options={
                     "num_ctx":     2048,
                     "num_predict": MAX_TOKENS_LONG,
