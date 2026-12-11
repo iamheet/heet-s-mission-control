@@ -559,6 +559,16 @@ svg stop { transition: stop-color var(--theme-transition, 850ms) cubic-bezier(0.
 }
 .logo-breathing-core { animation: logoBreathe 7.2s ease-in-out infinite; transform-origin: 150px 150px; }
 
+/* Metric card LED pulse dot — one instance renders per metric card, and
+   several cards are visible together on the default screen. Framer
+   Motion gave each card its own independently JS-orchestrated animation
+   loop; CSS keyframes share the same class and run on the compositor. */
+@keyframes metricLedPulse {
+  0%, 100% { opacity: 0.4; }
+  50% { opacity: 1; }
+}
+.metric-led-pulse { animation: metricLedPulse 1.8s ease-in-out infinite; }
+
 /* Keyboard navigation: many HUD buttons remove the default outline with no
    replacement. Region-themed ring so focus reads as part of the interface. */
 :focus-visible {

@@ -280,10 +280,12 @@ export function Metric({ label, value, suffix, decimals = 0, accent = "cyan", sp
         )}
         <div className="font-mono text-[9px] uppercase tracking-[0.18em] text-muted-foreground/80 flex items-center justify-between">
           <span>{label}</span>
-          {/* LED pulse dot: on mobile use a static dot — saves one FM animation per metric card */}
+          {/* LED pulse dot: CSS animation shared via class, not a
+              per-card Framer Motion instance — several of these render
+              together on the default screen. */}
           {isMobile
             ? <span className="h-1.5 w-1.5 rounded-full" style={{ background: accentVar, opacity: 0.7 }} />
-            : <motion.span className="h-1.5 w-1.5 rounded-full led" style={{ background: accentVar }} animate={{ opacity: [0.4, 1, 0.4] }} transition={{ duration: 1.8, repeat: Infinity }} />
+            : <span className="h-1.5 w-1.5 rounded-full led metric-led-pulse" style={{ background: accentVar }} />
           }
         </div>
         <div className={`mt-2 text-2xl md:text-3xl font-semibold tracking-tight tabular-nums ${glowTextClass}`} style={{ color: accentVar }}>
