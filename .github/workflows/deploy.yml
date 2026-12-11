@@ -4,6 +4,14 @@ on:
   push:
     branches: [jarvis-metrics]
 
+# Explicit, since actions/download-artifact@v4 needs actions:read to fetch
+# an artifact uploaded by an earlier job in the same run — without this,
+# a repo with restrictive default workflow permissions silently fails that
+# step even though the matching upload succeeded.
+permissions:
+  contents: read
+  actions: read
+
 jobs:
   test:
     name: Build & test
