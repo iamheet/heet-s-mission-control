@@ -4,13 +4,8 @@ on:
   push:
     branches: [jarvis-metrics]
 
-# Explicit, since actions/download-artifact@v4 needs actions:read to fetch
-# an artifact uploaded by an earlier job in the same run — without this,
-# a repo with restrictive default workflow permissions silently fails that
-# step even though the matching upload succeeded.
 permissions:
   contents: read
-  actions: read
 
 jobs:
   test:
@@ -47,13 +42,6 @@ jobs:
       - name: Backend unit tests
         working-directory: backend
         run: pip install pytest && pytest tests/ -v
-
-      - name: Upload built frontend
-        uses: actions/upload-artifact@v4
-        with:
-          name: frontend-output
-          path: .output/
-          retention-days: 1
 
   deploy-backend:
     name: Deploy Jarvis backend
@@ -154,10 +142,22 @@ jobs:
     needs: test
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
         with:
-          name: frontend-output
-          path: .output
+          node-version: "20"
+
+      # Rebuilt here rather than shared via upload/download-artifact@v4 —
+      # that cross-job artifact handoff failed with "Artifact not found"
+      # even immediately after a successful upload in the same run (a
+      # known class of issue with the newer artifact backend). Rebuilding
+      # costs ~30s and sidesteps it entirely.
+      - name: Install frontend deps
+        run: npm install --legacy-peer-deps
+
+      - name: Build frontend
+        run: npm run build
 
       - uses: webfactory/ssh-agent@v0.9.0
         with:
