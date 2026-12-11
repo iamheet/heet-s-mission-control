@@ -18,7 +18,7 @@ export const getClientConfig = createServerFn({ method: "GET" }).handler(
     // so the client only needs to know whether the features are available.
     return {
       API_URL: env.VITE_API_URL || env.API_URL || "http://localhost:8000",
-      TTS_ENABLED: Boolean(env.ELEVENLABS_TTS_KEY_1 || env.ELEVENLABS_TTS_KEY_2) ? "1" : "",
+      TTS_ENABLED: (env.ELEVENLABS_TTS_KEY_1 || env.ELEVENLABS_TTS_KEY_2) ? "1" : "",
       STT_ENABLED: env.ELEVENLABS_STT_KEY ? "1" : "",
       ELEVENLABS_VOICE_ID: env.ELEVENLABS_VOICE_ID || env.VITE_ELEVENLABS_VOICE_ID || "pNInz6obpgDQGcFmaJgB",
       PROMETHEUS_URL: env.PROMETHEUS_URL || env.VITE_PROMETHEUS_URL || "http://prometheus-svc:9090",

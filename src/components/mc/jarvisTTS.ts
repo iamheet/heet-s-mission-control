@@ -239,7 +239,7 @@ export function initVoice(onReady: () => void): Promise<string | null> {
         const warmup = new SpeechSynthesisUtterance(" ");
         warmup.volume = 0;
 
-        let warmupTimeout = setTimeout(() => {
+        const warmupTimeout = setTimeout(() => {
           recordTiming("Speech warmup complete (timeout fallback)");
           onReady();
           resolve(cachedVoice?.name ?? null);
@@ -390,7 +390,7 @@ export function isCached(text: string): boolean {
 export function stop() {
   clearQueue();
   if (activeSourceNode) {
-    try { activeSourceNode.stop(); } catch (e) {}
+    try { activeSourceNode.stop(); } catch { /* already stopped/ended — fine to ignore */ }
     activeSourceNode = null;
   }
   if (typeof window !== "undefined" && window.speechSynthesis) {
@@ -463,7 +463,7 @@ function speakWithSpeechSynthesis(
     // DO NOT cancel here — queue handles sequencing
 
     const spokenText = text
-      .replace(/HEET[·•\-]?OS/gi, "Heet OS")
+      .replace(/HEET[·•-]?OS/gi, "Heet OS")
       .replace(/J\.A\.R\.V\.I\.S/gi, "Jarvis")
       .replace(/DevOps/gi, "Dev Ops")
       .replace(/Next\.js/gi, "Next JS")

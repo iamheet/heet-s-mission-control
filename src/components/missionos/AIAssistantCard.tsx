@@ -130,7 +130,7 @@ export function AIAssistantCard() {
       setVoiceState("idle");
     } else {
       jarvisTTS.stop();
-      try { recognitionRef.current?.start(); } catch {}
+      try { recognitionRef.current?.start(); } catch { /* already started — fine to ignore */ }
       isListeningRef.current = true;
       setVoiceState("listening");
       setLiveTranscript("");

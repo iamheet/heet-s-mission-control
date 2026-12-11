@@ -83,6 +83,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { property: "og:title", content: "HEET·OS — DevOps Mission Control" },
       { property: "og:description", content: "Mission Control for Heet Chokshi — Software & DevOps Engineer." },
       { property: "og:type", content: "website" },
+      { property: "og:image", content: "https://iamheet.in/favicon-original.png" },
       { name: "twitter:card", content: "summary" },
     ],
     links: [
