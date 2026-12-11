@@ -356,9 +356,15 @@ svg stop { transition: stop-color var(--theme-transition, 850ms) cubic-bezier(0.
   }
 }
 
-@keyframes drift1 { from { transform: translate3d(0,0,0) scale(1); } to { transform: translate3d(8vw,6vh,0) scale(1.25); } }
-@keyframes drift2 { from { transform: translate3d(0,0,0) scale(1.1); } to { transform: translate3d(-6vw,-4vh,0) scale(0.95); } }
-@keyframes drift3 { from { transform: translate3d(0,0,0) scale(1); } to { transform: translate3d(-5vw,8vh,0) scale(1.15); } }
+/* scale() removed deliberately: animating scale on a blur-3xl element
+   forces the browser to re-rasterize the entire blur every frame for
+   this loop's whole 26-38s duration — these render fixed+full-viewport
+   on every page, continuously, so that cost never stops. translate3d
+   alone is compositor-only (no repaint), keeping the drift motion
+   without the cost. */
+@keyframes drift1 { from { transform: translate3d(0,0,0); } to { transform: translate3d(8vw,6vh,0); } }
+@keyframes drift2 { from { transform: translate3d(0,0,0); } to { transform: translate3d(-6vw,-4vh,0); } }
+@keyframes drift3 { from { transform: translate3d(0,0,0); } to { transform: translate3d(-5vw,8vh,0); } }
 
 @keyframes conduitDash {
   to { stroke-dashoffset: -320; }
