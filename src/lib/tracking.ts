@@ -29,7 +29,7 @@ export function trackPageView(path: string): void {
   trackVisit({ data: { sessionId: getSessionId(), path, referrer: document.referrer } }).catch(() => {});
 }
 
-export function trackClick(label: string, path?: string): void {
+export function trackClick(label: string, path?: string, detail?: string): void {
   if (typeof window === "undefined") return;
-  trackEvent({ data: { sessionId: getSessionId(), type: "click", label, path } }).catch(() => {});
+  trackEvent({ data: { sessionId: getSessionId(), type: "click", label, path, detail } }).catch(() => {});
 }

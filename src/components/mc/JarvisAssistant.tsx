@@ -1225,6 +1225,14 @@ export function JarvisAssistant({ onScreenChange, booted, voiceReady = false, ex
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<BlobPart[]>([]);
   const transcriptGeneratedRef = useRef(false);
+  // Alerts once a visitor has asked several questions — a much stronger
+  // "someone's actively engaging right now" signal than just opening the
+  // chat. Counts every user message regardless of which engine answers it
+  // (local or backend), and fires via the frontend tracking pipeline
+  // directly rather than the AI agent's notify_heet tool, which can't see
+  // most conversations (Ollama-primary chat never reaches Gemini/tools).
+  const engagementMessageCountRef = useRef(0);
+  const engagementAlertFiredRef = useRef(false);
   const hasInteractedRef = useRef(false);
   const pendingSpeechRef = useRef<string | null>(null);
   const pendingOnStartRef = useRef<(() => void) | null>(null);
@@ -1388,6 +1396,12 @@ export function JarvisAssistant({ onScreenChange, booted, voiceReady = false, ex
       setVoiceState("processing");
 
       const userMsg = addMessage("user", trimmed);
+
+      engagementMessageCountRef.current += 1;
+      if (engagementMessageCountRef.current === 3 && !engagementAlertFiredRef.current) {
+        engagementAlertFiredRef.current = true;
+        trackClick("jarvis_sustained_engagement", undefined, trimmed);
+      }
 
       // Add a placeholder message for Jarvis that we will update iteratively
       const jarvisMsgId = uid();

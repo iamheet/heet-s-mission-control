@@ -15,6 +15,7 @@ const NOTABLE_EVENTS = new Set([
   "jarvis_open",
   "briefing_open",
   "recruiter_brief_started",
+  "jarvis_sustained_engagement",
 ]);
 
 function getVisitorIp(): string {
@@ -102,7 +103,7 @@ export const trackVisit = createServerFn({ method: "POST" })
   });
 
 export const trackEvent = createServerFn({ method: "POST" })
-  .inputValidator((input: { sessionId: string; type: string; label: string; path?: string }) => {
+  .inputValidator((input: { sessionId: string; type: string; label: string; path?: string; detail?: string }) => {
     if (!input || typeof input.sessionId !== "string" || !input.sessionId) {
       throw new Error("sessionId is required");
     }
@@ -114,6 +115,7 @@ export const trackEvent = createServerFn({ method: "POST" })
       type: typeof input.type === "string" ? input.type.slice(0, 50) : "click",
       label: input.label.slice(0, 100),
       path: typeof input.path === "string" ? input.path.slice(0, 200) : "",
+      detail: typeof input.detail === "string" ? input.detail.slice(0, 300) : "",
     };
   })
   .handler(async ({ data }) => {
@@ -125,6 +127,7 @@ export const trackEvent = createServerFn({ method: "POST" })
         type: data.type,
         label: data.label,
         path: data.path,
+        detail: data.detail,
         createdAt: now,
       });
 
@@ -142,6 +145,7 @@ export const trackEvent = createServerFn({ method: "POST" })
             <p><b>Location:</b> ${escapeHtml(location)}</p>
             <p><b>ISP:</b> ${escapeHtml(visit?.isp || "Unknown")}</p>
             <p><b>Page:</b> ${escapeHtml(data.path || "unknown")}</p>
+            ${data.detail ? `<p><b>Detail:</b> ${escapeHtml(data.detail)}</p>` : ""}
           `,
         );
       }

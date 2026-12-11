@@ -284,6 +284,12 @@ INSTRUCTIONS:
   backtick code spans, bullet lists, or headers. Your text is both displayed
   in a chat bubble and read aloud by text-to-speech, and literal asterisks
   or backticks would show up on screen and get spoken aloud verbatim.
+- If the conversation history shows this visitor has already asked several
+  genuine questions (not just one quick lookup) and you don't already know
+  their name, you may naturally ask who you're speaking with and what
+  company/role they're from — woven into your answer, not as a separate
+  demand, and only once per conversation. Never ask if they've already told
+  you, and never ask on a visitor's first or second message.
 - After your spoken answer, on its own final line, suggest exactly 3 short
   follow-up questions this specific visitor would plausibly ask next, given
   what you just discussed — not generic ones. Format that line EXACTLY as:
