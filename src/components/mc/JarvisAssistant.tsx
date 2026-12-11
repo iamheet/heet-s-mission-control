@@ -435,6 +435,14 @@ async function jarvisEngine(
   }
 
   if (recruiterState.step === 0 && (lower.includes("yes") || lower.includes("start") || lower.includes("brief") || lower.includes("sure") || lower.includes("ok"))) {
+    // This conversational flow runs entirely in this local, hardcoded
+    // engine (see useLocalEngine in the component below) — it never
+    // touches the Python backend, so the AI agent's notify_heet tool can
+    // never see it. A visitor explicitly confirming "yes, brief me" is
+    // the clearest low-false-positive hiring-interest signal in the whole
+    // app; alert here directly rather than relying on a tool that
+    // structurally can't fire for this flow.
+    trackClick("recruiter_brief_started");
     return {
       response: "Heet Chokshi is a Software and DevOps Engineer based in India. He specializes in full-stack development with React and Node.js, and cloud infrastructure automation with AWS, Docker, and GitHub Actions. He excels at bridging the gap between writing clean code and deploying it reliably at scale. Shall I tell you about his projects next?",
       followUps: ["Tell me about his projects", "Skip to contact"],
@@ -1569,7 +1577,21 @@ export function JarvisAssistant({ onScreenChange, booted, voiceReady = false, ex
       setTimeout(() => setLiveTranscript(""), 2000);
     } else {
       stopEverything();
-      
+
+      // navigator.mediaDevices doesn't just reject — it's entirely absent
+      // outside a secure context (HTTPS or localhost), so a bare mic click
+      // on an http:// deployment would otherwise throw silently with only
+      // a console warning and no feedback to the visitor at all.
+      if (!navigator.mediaDevices?.getUserMedia) {
+        addMessage(
+          "jarvis",
+          window.isSecureContext === false
+            ? "Voice input needs a secure (HTTPS) connection, which this address doesn't have yet — type your question instead for now."
+            : "Voice input isn't supported in this browser — type your question instead."
+        );
+        return;
+      }
+
       transcriptGeneratedRef.current = false;
       audioChunksRef.current = [];
 
@@ -1628,6 +1650,17 @@ export function JarvisAssistant({ onScreenChange, booted, voiceReady = false, ex
         mediaRecorder.start();
       } catch (err) {
         console.warn("[Jarvis STT] MediaRecorder init failed:", err);
+        const name = err instanceof DOMException ? err.name : "";
+        addMessage(
+          "jarvis",
+          name === "NotAllowedError"
+            ? "I don't have microphone permission — allow mic access for this site in your browser settings, then try again."
+            : name === "NotFoundError"
+            ? "No microphone was found on this device."
+            : "Couldn't access the microphone — type your question instead for now."
+        );
+        setVoiceState("idle");
+        return;
       }
 
       // Start Browser SpeechRecognition (Primary)
@@ -1759,6 +1792,15 @@ export function JarvisAssistant({ onScreenChange, booted, voiceReady = false, ex
 
     recognition.onerror = (event: SpeechRecognitionErrorEvent) => {
       console.warn("Speech recognition error:", event.error);
+      // "no-speech"/"aborted" are routine (silence, or a deliberate stop)
+      // and shouldn't alarm the visitor — only surface real blockers.
+      if (event.error === "not-allowed" || event.error === "service-not-allowed") {
+        addMessage("jarvis", "I don't have microphone permission — allow mic access for this site in your browser settings, then try again.");
+      } else if (event.error === "audio-capture") {
+        addMessage("jarvis", "No microphone was found on this device.");
+      } else if (event.error === "network" && window.isSecureContext === false) {
+        addMessage("jarvis", "Voice input needs a secure (HTTPS) connection, which this address doesn't have yet — type your question instead for now.");
+      }
       setVoiceState("idle");
       isListeningRef.current = false;
       setLiveTranscript("");
@@ -1776,7 +1818,7 @@ export function JarvisAssistant({ onScreenChange, booted, voiceReady = false, ex
     return () => {
       recognition.abort();
     };
-  }, [handleUserQuery]);
+  }, [handleUserQuery, addMessage]);
 
   // ── Auto-scroll to bottom ──────────────────────────────────────────────────
   useEffect(() => {

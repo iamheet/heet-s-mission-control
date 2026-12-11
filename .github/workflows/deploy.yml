@@ -59,6 +59,26 @@ jobs:
       - name: Add backend host to known_hosts
         run: ssh-keyscan -H ${{ secrets.BACKEND_HOST }} >> ~/.ssh/known_hosts
 
+      - name: Pre-deployment checks
+        run: |
+          ssh ubuntu@${{ secrets.BACKEND_HOST }} '
+            set -e
+            echo "--- Disk space ---"
+            df -h /
+            USED_PCT=$(df -P / | tail -1 | awk "{print \$5}" | tr -d "%")
+            if [ "$USED_PCT" -ge 90 ]; then
+              echo "FAIL: root disk is ${USED_PCT}% full — refusing to deploy on top of a near-full disk."
+              exit 1
+            fi
+
+            echo "--- Current service status (baseline, informational) ---"
+            systemctl is-active jarvis-backend ollama || true
+            curl -s -m 10 http://localhost:8000/status || echo "(not currently healthy — deploy proceeds anyway, this is just the baseline)"
+
+            echo "--- Ollama model present ---"
+            ollama list | grep -q "llama3.2:3b" || echo "WARNING: llama3.2:3b not found in ollama list"
+          '
+
       - name: Deploy with rollback on failed health check
         run: |
           ssh ubuntu@${{ secrets.BACKEND_HOST }} '
@@ -74,20 +94,46 @@ jobs:
             source venv/bin/activate
             pip install -r requirements.txt
             sudo systemctl restart jarvis-backend
-            sleep 8
+            sleep 10
 
-            if curl -s -m 10 http://localhost:8000/status | grep -q "\"ready\":true"; then
-              echo "Health check passed."
-            else
-              echo "Health check FAILED — rolling back to $PREV_SHA"
+            # Post-deployment check 1/2: liveness + readiness
+            if ! curl -s -m 10 http://localhost:8000/status | grep -q "\"ready\":true"; then
+              echo "Liveness check FAILED — rolling back to $PREV_SHA"
               cd ..
               git reset --hard "$PREV_SHA"
               cd backend
               pip install -r requirements.txt
               sudo systemctl restart jarvis-backend
-              sleep 8
+              sleep 10
               if curl -s -m 10 http://localhost:8000/status | grep -q "\"ready\":true"; then
                 echo "Rollback health check passed."
+              else
+                echo "Rollback health check ALSO failed — needs manual attention."
+              fi
+              exit 1
+            fi
+            echo "Liveness check passed."
+
+            # Post-deployment check 2/2: functional smoke test — a real
+            # chat round-trip, not just a liveness ping. Uses a dedicated
+            # session id and a short timeout so a slow cold Ollama load
+            # does not itself fail the deploy.
+            SMOKE_RESPONSE=$(curl -s -m 45 -X POST http://localhost:8000/chat \
+              -H "Content-Type: application/json" \
+              -d "{\"message\":\"What skills does Heet have?\",\"session_id\":\"ci-smoke-test\"}")
+            if echo "$SMOKE_RESPONSE" | grep -q "\"type\": *\"text\""; then
+              echo "Smoke test passed — /chat returned real text."
+            else
+              echo "Smoke test FAILED — /chat did not return text. Response: $SMOKE_RESPONSE"
+              echo "Rolling back to $PREV_SHA"
+              cd ..
+              git reset --hard "$PREV_SHA"
+              cd backend
+              pip install -r requirements.txt
+              sudo systemctl restart jarvis-backend
+              sleep 10
+              if curl -s -m 10 http://localhost:8000/status | grep -q "\"ready\":true"; then
+                echo "Rollback health check passed (liveness only — smoke test not re-run)."
               else
                 echo "Rollback health check ALSO failed — needs manual attention."
               fi
@@ -115,6 +161,23 @@ jobs:
       - name: Package build output
         run: tar czf output.tar.gz .output
 
+      - name: Pre-deployment checks
+        run: |
+          ssh ubuntu@${{ secrets.FRONTEND_HOST }} '
+            set -e
+            echo "--- Disk space ---"
+            df -h /
+            USED_PCT=$(df -P / | tail -1 | awk "{print \$5}" | tr -d "%")
+            if [ "$USED_PCT" -ge 90 ]; then
+              echo "FAIL: root disk is ${USED_PCT}% full — refusing to deploy on top of a near-full disk."
+              exit 1
+            fi
+
+            echo "--- Current service status (baseline, informational) ---"
+            systemctl is-active mission-os || true
+            curl -sf -m 10 -o /dev/null http://localhost:3000/ && echo "currently healthy" || echo "(not currently healthy — deploy proceeds anyway, this is just the baseline)"
+          '
+
       - name: Snapshot current deployment (for rollback)
         run: |
           ssh ubuntu@${{ secrets.FRONTEND_HOST }} '
@@ -135,16 +198,33 @@ jobs:
             sudo systemctl restart mission-os
             sleep 5
 
-            if curl -sf -m 10 -o /dev/null http://localhost:3000/; then
-              echo "Health check passed."
-              rm -rf .output.previous
-            else
-              echo "Health check FAILED — rolling back"
+            # Post-deployment check 1/2: liveness
+            if ! curl -sf -m 10 -o /dev/null http://localhost:3000/; then
+              echo "Liveness check FAILED — rolling back"
               rm -rf .output
               mv .output.previous .output
               sudo systemctl restart mission-os
               sleep 5
               curl -sf -m 10 -o /dev/null http://localhost:3000/ && echo "Rollback health check passed." || echo "Rollback health check ALSO failed — needs manual attention."
+              exit 1
+            fi
+            echo "Liveness check passed."
+
+            # Post-deployment check 2/2: content check — a 200 alone does
+            # not prove the real app rendered (an error page can also
+            # return 200 depending on the framework), so also confirm a
+            # string unique to this app actually appears in the page.
+            BODY=$(curl -sf -m 10 http://localhost:3000/)
+            if echo "$BODY" | grep -q "Mission Control"; then
+              echo "Content check passed — page contains expected content."
+              rm -rf .output.previous
+            else
+              echo "Content check FAILED — page served but did not contain expected content. Rolling back."
+              rm -rf .output
+              mv .output.previous .output
+              sudo systemctl restart mission-os
+              sleep 5
+              curl -sf -m 10 -o /dev/null http://localhost:3000/ && echo "Rollback health check passed (liveness only)." || echo "Rollback health check ALSO failed — needs manual attention."
               exit 1
             fi
           '

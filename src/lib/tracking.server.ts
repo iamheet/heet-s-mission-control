@@ -14,6 +14,7 @@ const NOTABLE_EVENTS = new Set([
   "contact_github",
   "jarvis_open",
   "briefing_open",
+  "recruiter_brief_started",
 ]);
 
 function getVisitorIp(): string {
