@@ -1,11 +1,11 @@
 {
-  "name": "tanstack_start_ts",
+  "name": "heet-s-mission-control",
   "private": true,
   "sideEffects": false,
   "type": "module",
   "scripts": {
     "dev": "vite dev",
-    "build": "vite build",
+    "build": "vite build && node scripts/fix-mongodb-crypto.cjs",
     "build:dev": "vite build --mode development",
     "preview": "vite preview",
     "start": "node dist/server/server.js",
