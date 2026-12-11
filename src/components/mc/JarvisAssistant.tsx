@@ -1952,7 +1952,10 @@ export function JarvisAssistant({ onScreenChange, booted, voiceReady = false, ex
                 background: "linear-gradient(160deg, oklch(0.10 0.03 260 / 0.97), oklch(0.07 0.02 260 / 0.99))",
                 borderColor: "color-mix(in oklch, var(--rp) 35%, transparent)",
                 boxShadow: "0 0 40px color-mix(in oklch, var(--rp) 15%, transparent), 0 25px 60px oklch(0.04 0.02 260 / 0.9)",
-                backdropFilter: "blur(16px)",
+                // backdrop-filter removed: the background above is already
+                // 97-99% opaque, so blur added negligible visual effect
+                // for a real per-frame compositing cost while the panel
+                // is open.
                 // dvh tracks the visual viewport under the mobile URL bar; vh
                 // would let the panel top clip when browser chrome is visible
                 maxHeight: isMinimized ? "60px" : "min(85dvh, 600px)",

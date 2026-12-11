@@ -113,7 +113,7 @@ export function TopBar({ activeScreen, onScreenChange }: TopBarProps) {
   }[theme.status];
 
   return (
-    <header className="sticky top-0 z-50 glass border-b border-border/30 select-none">
+    <header className="sticky top-0 z-50 glass glass-blur border-b border-border/30 select-none">
       <div className="mx-auto flex max-w-[1600px] items-center justify-between px-3 sm:px-6 py-2.5 font-mono text-xs">
 
         {/* Brand logo */}
