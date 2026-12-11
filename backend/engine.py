@@ -30,7 +30,7 @@ except ImportError:
 
 import httpx
 
-from tools import TOOLS, TOOL_FUNCTIONS
+from tools import TOOLS, TOOL_FUNCTIONS, notify_heet as _notify_heet_tool
 from rag import retrieve_context, store_chat_exchange, get_session_history
 import cache
 
@@ -246,6 +246,70 @@ def _nemotron_tier_for(user_input: str) -> str:
     if any(kw in lower for kw in DEEP_KEYWORDS) or len(user_input) > 120:
         return "deep"
     return "fast"
+
+
+# Alerts Heet when an answer shows a real knowledge gap, so he knows what
+# to add to the knowledge base — checked directly on every provider's
+# final answer (Nemotron/Gemini/Ollama alike), not routed through the
+# notify_heet *tool*, which only Gemini can call and most answers now
+# never reach Gemini at all. Deliberately a simple keyword heuristic,
+# same spirit as _likely_needs_tools()/_nemotron_tier_for() above.
+KNOWLEDGE_GAP_PHRASES = [
+    "i don't have", "i do not have", "i'm not aware", "i am not aware",
+    "i don't know", "i do not know", "no information about",
+    "i can't confirm", "i cannot confirm", "doesn't appear in my",
+    "not something i have", "i'm not certain", "i am not certain",
+    "outside what i know", "beyond what i currently know",
+    "i wasn't given", "i was not given", "not covered in my",
+    "i cannot provide", "i can't provide", "i'm unable to provide",
+    "i am unable to provide",
+]
+# Confirmed via a real test: "I cannot provide his home address... this is
+# personal information... not part of his public professional profile" is
+# a CORRECT privacy/scope decline (already instructed in SCOPE above), not
+# a gap to fill — Heet doesn't want that added to the knowledge base
+# either way. These phrases mean "intentionally declined", not "don't
+# know", and take priority over the gap phrases above on overlap.
+SCOPE_DECLINE_PHRASES = [
+    "personal information", "public professional profile",
+    "i can only discuss", "i can only help with", "i only assist with",
+    "outside of what i can help", "not something i can share",
+    "i'm not able to share", "i am not able to share",
+]
+# Global cooldown, not per-visitor — the goal is "let Heet know there's a
+# gap to fill," not a live ticket queue, so repeated gaps while he's away
+# shouldn't flood his inbox.
+KNOWLEDGE_GAP_ALERT_COOLDOWN_SECONDS = int(os.getenv("KNOWLEDGE_GAP_ALERT_COOLDOWN_SECONDS", "1800"))
+_last_knowledge_gap_alert_at = 0.0
+_knowledge_gap_alert_lock = threading.Lock()
+
+
+def _answer_shows_knowledge_gap(answer: str) -> bool:
+    lower = answer.lower()
+    if any(p in lower for p in SCOPE_DECLINE_PHRASES):
+        return False
+    return any(p in lower for p in KNOWLEDGE_GAP_PHRASES)
+
+
+def _maybe_alert_knowledge_gap(user_input: str, answer: str):
+    """Fire-and-forget, best-effort, rate-limited to one alert per
+    KNOWLEDGE_GAP_ALERT_COOLDOWN_SECONDS. Never raises — a failed alert
+    must never affect the chat response, which has already been sent."""
+    global _last_knowledge_gap_alert_at
+    if not _answer_shows_knowledge_gap(answer):
+        return
+    now = time.time()
+    with _knowledge_gap_alert_lock:
+        if now - _last_knowledge_gap_alert_at < KNOWLEDGE_GAP_ALERT_COOLDOWN_SECONDS:
+            return
+        _last_knowledge_gap_alert_at = now
+    try:
+        _notify_heet_tool(
+            reason=f"A visitor asked something Jarvis didn't know: {user_input!r}. "
+                   f"Its answer: {answer[:300]!r}"
+        )
+    except Exception as e:
+        print(f"[knowledge-gap-alert] failed: {e}")
 
 
 # NEMOTRON_API_KEY_2 is optional — both keys were confirmed (empirically,
@@ -950,6 +1014,9 @@ class JarvisEngine:
                         threading.Thread(
                             target=self._pregenerate_followups, args=(followups,), daemon=True
                         ).start()
+                    threading.Thread(
+                        target=_maybe_alert_knowledge_gap, args=(user_input, final_text), daemon=True
+                    ).start()
                     yield {"type": "done"}
                     return
                 print("[ROUTE] Nemotron primary produced no usable answer — escalating to Gemini")
@@ -995,6 +1062,9 @@ class JarvisEngine:
                             threading.Thread(
                                 target=self._pregenerate_followups, args=(followups,), daemon=True
                             ).start()
+                    threading.Thread(
+                        target=_maybe_alert_knowledge_gap, args=(user_input, clean_text), daemon=True
+                    ).start()
                     yield {"type": "done"}
                     return
 
@@ -1018,6 +1088,9 @@ class JarvisEngine:
                     if cacheable:
                         cache.set_exact(user_input, clean_text, followups)
                         cache.set_semantic(q_embedding, clean_text, followups)
+                    threading.Thread(
+                        target=_maybe_alert_knowledge_gap, args=(user_input, clean_text), daemon=True
+                    ).start()
                     yield {"type": "done"}
                     return
 
