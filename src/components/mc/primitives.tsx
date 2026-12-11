@@ -73,23 +73,27 @@ export function AnimatedNumber({ value, suffix = "", decimals = 0 }: { value: nu
 export function Metric({ label, value, suffix, decimals = 0, accent = "cyan", spark }: { label: string; value: number; suffix?: string; decimals?: number; accent?: "cyan" | "purple" | "success" | "warning"; spark?: number[] }) {
   const accentVar = { cyan: "var(--cyan)", purple: "var(--purple)", success: "var(--success)", warning: "var(--warning)" }[accent];
   return (
-    <motion.div
-      whileHover={{ y: -4, scale: 1.015 }}
-      transition={{ type: "spring", stiffness: 220, damping: 18 }}
-      className="glass rounded-lg p-4 relative overflow-hidden group"
-    >
-      <span className="pointer-events-none absolute -top-12 -right-12 h-28 w-28 rounded-full blur-2xl opacity-30 group-hover:opacity-60 transition-opacity"
-        style={{ background: accentVar }} />
+    <div className="glass rounded-lg p-4 relative overflow-hidden group transition-transform duration-200 ease-out hover:-translate-y-1 will-change-transform">
+      {/* glow: cheap radial gradient instead of a blur-2xl filter */}
+      <span
+        className="pointer-events-none absolute -top-12 -right-12 h-28 w-28 rounded-full opacity-30 group-hover:opacity-60 transition-opacity"
+        style={{ background: `radial-gradient(circle, ${accentVar}, transparent 70%)` }}
+      />
       <div className="font-mono text-[10px] uppercase tracking-widest text-muted-foreground flex items-center justify-between">
         <span>{label}</span>
-        <motion.span className="h-1 w-1 rounded-full" style={{ background: accentVar, boxShadow: `0 0 8px ${accentVar}` }}
-          animate={{ opacity: [0.3, 1, 0.3] }} transition={{ duration: 2, repeat: Infinity }} />
+        <span
+          className="h-1 w-1 rounded-full animate-pulse"
+          style={{ background: accentVar, boxShadow: `0 0 8px ${accentVar}` }}
+        />
       </div>
-      <div className="mt-1.5 text-2xl md:text-3xl font-semibold tabular-nums text-glow-cyan" style={{ color: accentVar }}>
+      <div
+        className="mt-1.5 text-2xl md:text-3xl font-semibold tabular-nums"
+        style={{ color: accentVar }}
+      >
         <AnimatedNumber value={value} suffix={suffix} decimals={decimals} />
       </div>
       {spark && <Sparkline data={spark} color={accentVar} />}
-    </motion.div>
+    </div>
   );
 }
 
