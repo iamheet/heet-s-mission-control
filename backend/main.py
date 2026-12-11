@@ -10,8 +10,8 @@ from fastapi.responses import StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, field_validator
 from engine import (
-    jarvis_engine, MODEL_SMART, GEMINI_MODEL,
-    OLLAMA_STREAMING_ENABLED, OLLAMA_KEEP_ALIVE, OLLAMA_NUM_CTX,
+    jarvis_engine, MODEL_SMART, GEMINI_MODEL, NEMOTRON_MODEL,
+    OLLAMA_KEEP_ALIVE, OLLAMA_NUM_CTX,
     OLLAMA_HISTORY_LIMIT, OLLAMA_MAX_CONCURRENT, BACKGROUND_PREGEN_ENABLED,
 )
 import cache
@@ -127,11 +127,13 @@ async def chat_endpoint(request: Request, body: ChatRequest):
 async def get_status():
     return {
         "status": "active",
-        "engine": "ollama-primary",
-        "primary_provider": "Ollama",
-        "primary_model": MODEL_SMART,
-        "escalation_provider": "Gemini (tool-calling queries, or Ollama failure)",
+        "engine": "nemotron-primary",
+        "primary_provider": "Nemotron (NVIDIA-hosted)",
+        "primary_model": NEMOTRON_MODEL,
+        "escalation_provider": "Gemini (tool-calling queries, or Nemotron failure)",
         "escalation_model": GEMINI_MODEL,
+        "last_resort_provider": "Ollama (local)",
+        "last_resort_model": MODEL_SMART,
         "gemini_keys_loaded": len([
             k for k in [os.getenv("GEMINI_API_KEY_1"), os.getenv("GEMINI_API_KEY_2")]
             if k and k.strip() not in ("", "your_gemini_api_key_here")
@@ -144,7 +146,6 @@ async def get_status():
         },
         "rag": bool(os.getenv("MONGODB_URI")),
         "ollama_config": {
-            "streaming_enabled": OLLAMA_STREAMING_ENABLED,
             "keep_alive": OLLAMA_KEEP_ALIVE,
             "num_ctx": OLLAMA_NUM_CTX,
             "history_limit": OLLAMA_HISTORY_LIMIT,
