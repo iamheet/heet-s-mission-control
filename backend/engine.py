@@ -216,6 +216,60 @@ def _likely_needs_tools(user_input: str) -> bool:
     all_triggers = NAV_TRIGGERS + LIVE_METRICS_TRIGGERS + GITHUB_TRIGGERS + WEBSEARCH_TRIGGERS
     return any(kw in lower for kw in all_triggers)
 
+
+# Three-tier Nemotron routing by question depth — measured directly (not
+# assumed from model names): bolt-e4b has no reasoning step (~1.5-2.5s);
+# lightning-30b-a3b ALWAYS reasons first regardless of question difficulty
+# (~3.7-5.5s, needs >=800 max_tokens or it can burn its whole budget on
+# hidden reasoning and return nothing); ultra-550b-a55b is the largest,
+# highest-quality, and slowest (~17s). Deliberately simple keyword
+# heuristic, same spirit as classify_query()/_likely_needs_tools() above —
+# a borderline question landing one tier off is a quality/speed trade-off,
+# never a correctness bug.
+ULTRA_DEPTH_KEYWORDS = [
+    "in depth", "in-depth", "walk me through", "comprehensive",
+    "deep dive", "full breakdown", "thorough", "step by step",
+    "everything about", "all the details", "complete overview",
+]
+DEEP_KEYWORDS = [
+    "explain", "detail", "how does", "compare", "difference",
+    "describe", "elaborate", "tell me more", "how did",
+    "analysis", "evaluate", "qualification",
+]
+
+
+def _nemotron_tier_for(user_input: str) -> str:
+    """Returns 'fast' | 'deep' | 'ultra'."""
+    lower = user_input.lower()
+    if any(kw in lower for kw in ULTRA_DEPTH_KEYWORDS) or len(user_input) > 250:
+        return "ultra"
+    if any(kw in lower for kw in DEEP_KEYWORDS) or len(user_input) > 120:
+        return "deep"
+    return "fast"
+
+
+# NEMOTRON_API_KEY_2 is optional — both keys were confirmed (empirically,
+# via each key's own /v1/models listing) to reach the identical full
+# catalog, so a second key isn't needed for *access*. It's supported
+# anyway since separate keys plausibly mean separate rate-limit/credit
+# pools on NVIDIA's side, keeping heavy deep/ultra-tier usage from eating
+# into the fast tier's quota. Falls back to the primary key if unset.
+NEMOTRON_API_KEY_2 = os.getenv("NEMOTRON_API_KEY_2", "") or NEMOTRON_API_KEY
+
+NEMOTRON_TIER_MODELS = {
+    "fast":  {"model": NEMOTRON_MODEL, "max_tokens": NEMOTRON_MAX_TOKENS, "api_key": NEMOTRON_API_KEY},
+    # lightning-30b-a3b always reasons first, and how many reasoning tokens
+    # it burns scales with input complexity, not just question difficulty —
+    # confirmed directly: with the real RAG-context-prepended message (much
+    # longer than an isolated test prompt), 1000 tokens was not enough and
+    # it returned nothing. 2500 gives real headroom; the budget is a
+    # ceiling, not a fixed cost, so this doesn't slow down shorter answers.
+    "deep":  {"model": os.getenv("NEMOTRON_MODEL_DEEP",  "nvidia/nemotron-3.5-lightning-30b-a3b"),
+              "max_tokens": int(os.getenv("NEMOTRON_MAX_TOKENS_DEEP", "2500")), "api_key": NEMOTRON_API_KEY_2},
+    "ultra": {"model": os.getenv("NEMOTRON_MODEL_ULTRA", "nvidia/nemotron-3-ultra-550b-a55b"),
+              "max_tokens": int(os.getenv("NEMOTRON_MAX_TOKENS_ULTRA", "1200")), "api_key": NEMOTRON_API_KEY_2},
+}
+
 SYSTEM_PROMPT = """You are JARVIS, the AI assistant embedded in Heet Chokshi's DevOps portfolio at iamheet.in.
 
 ABOUT HEET CHOKSHI:
@@ -681,59 +735,63 @@ class JarvisEngine:
         finally:
             _ollama_semaphore.release()
 
-    def _nemotron_headers(self) -> dict:
-        return {"Authorization": f"Bearer {NEMOTRON_API_KEY}", "Content-Type": "application/json"}
+    def _nemotron_headers(self, api_key: str) -> dict:
+        return {"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"}
 
-    def _complete_nemotron(self, messages: list[dict], reason: str) -> str | None:
+    def _complete_nemotron(self, messages: list[dict], reason: str, tier: str = "fast") -> str | None:
         """Runs one non-streaming Nemotron completion via NVIDIA's
         OpenAI-compatible API. Returns the full response text, or None if
         Nemotron is unavailable or the call fails — never raises."""
         if not self.nemotron_ready:
             return None
-        print(f"[ROUTE] Provider=Nemotron | Model={NEMOTRON_MODEL} | Reason={reason} | Input={messages[-1]['content'][:50]!r}")
+        cfg = NEMOTRON_TIER_MODELS[tier]
+        print(f"[ROUTE] Provider=Nemotron | Model={cfg['model']} | Tier={tier} | Reason={reason} | Input={messages[-1]['content'][:50]!r}")
         try:
             resp = httpx.post(
                 f"{NEMOTRON_BASE_URL}/chat/completions",
-                headers=self._nemotron_headers(),
+                headers=self._nemotron_headers(cfg["api_key"]),
                 json={
-                    "model": NEMOTRON_MODEL,
+                    "model": cfg["model"],
                     "messages": messages,
-                    "max_tokens": NEMOTRON_MAX_TOKENS,
+                    "max_tokens": cfg["max_tokens"],
                     "temperature": 0.7,
                     "stream": False,
                 },
-                timeout=30.0,
+                timeout=60.0,
             )
             resp.raise_for_status()
             data = resp.json()
             return data["choices"][0]["message"]["content"]
         except Exception as e:
-            print(f"[ROUTE] Nemotron ({reason}) failed: {e}")
+            print(f"[ROUTE] Nemotron ({reason}, tier={tier}) failed: {e}")
             return None
 
-    def _stream_nemotron_lines(self, messages: list[dict], reason: str):
+    def _stream_nemotron_lines(self, messages: list[dict], reason: str, tier: str = "fast"):
         """Streams one Nemotron chat completion token-by-token as
         {"type":"text","delta":...} events via the shared FOLLOWUPS-marker
         stripper, then a terminal {"type":"_complete",...} or
-        {"type":"_error",...}. Never raises."""
+        {"type":"_error",...}. `tier` picks the model/token-budget/key from
+        NEMOTRON_TIER_MODELS ("fast"/"deep"/"ultra" — see
+        _nemotron_tier_for). Never raises."""
         if not self.nemotron_ready:
             yield {"type": "_error", "message": "nemotron not ready"}
             return
-        print(f"[ROUTE] Provider=Nemotron | Model={NEMOTRON_MODEL} | Reason={reason} | Input={messages[-1]['content'][:50]!r} | streaming=True")
+        cfg = NEMOTRON_TIER_MODELS[tier]
+        print(f"[ROUTE] Provider=Nemotron | Model={cfg['model']} | Tier={tier} | Reason={reason} | Input={messages[-1]['content'][:50]!r} | streaming=True")
 
         def _tokens():
             with httpx.stream(
                 "POST",
                 f"{NEMOTRON_BASE_URL}/chat/completions",
-                headers=self._nemotron_headers(),
+                headers=self._nemotron_headers(cfg["api_key"]),
                 json={
-                    "model": NEMOTRON_MODEL,
+                    "model": cfg["model"],
                     "messages": messages,
-                    "max_tokens": NEMOTRON_MAX_TOKENS,
+                    "max_tokens": cfg["max_tokens"],
                     "temperature": 0.7,
                     "stream": True,
                 },
-                timeout=30.0,
+                timeout=60.0,
             ) as resp:
                 resp.raise_for_status()
                 for line in resp.iter_lines():
@@ -818,8 +876,9 @@ class JarvisEngine:
         try:
             query_type = classify_query(user_input)
             needs_tools = _likely_needs_tools(user_input)
+            nemotron_tier = _nemotron_tier_for(user_input)
             cacheable = self.nemotron_ready and not needs_tools
-            print(f"[ROUTE] Query classified as: {query_type!r} | needs_tools={needs_tools} | cacheable={cacheable} | length={len(user_input)}")
+            print(f"[ROUTE] Query classified as: {query_type!r} | needs_tools={needs_tools} | nemotron_tier={nemotron_tier!r} | cacheable={cacheable} | length={len(user_input)}")
 
             q_embedding = None
             if cacheable:
@@ -870,7 +929,7 @@ class JarvisEngine:
                 )
 
                 final_text, followups = None, []
-                for event in self._stream_nemotron_lines(messages, "nemotron-primary"):
+                for event in self._stream_nemotron_lines(messages, "nemotron-primary", tier=nemotron_tier):
                     if event["type"] == "_complete":
                         final_text, followups = event["text"], event["followups"]
                     elif event["type"] == "_error":
