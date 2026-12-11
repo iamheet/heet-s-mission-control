@@ -514,6 +514,51 @@ svg stop { transition: stop-color var(--theme-transition, 850ms) cubic-bezier(0.
   50% { opacity: 0.9; }
 }
 
+/* ── Jarvis orb button CSS animations (replaces framer-motion motion.div
+   loops) ── this button renders "always visible when closed" on every
+   page for every visitor, in the default idle state, so an infinite
+   JS-driven (Framer Motion) animation here was a continuous, sitewide,
+   always-on cost regardless of whether anyone ever opens the chat.
+   CSS keyframes run on the compositor instead of needing a JS frame
+   callback + React reconciliation every tick. ── */
+@keyframes jarvisRingIdle {
+  0%, 100% { transform: scale(1); opacity: 0.4; }
+  50% { transform: scale(1.05); opacity: 0.6; }
+}
+@keyframes jarvisRingListening {
+  0%, 100% { transform: scale(1); opacity: 0.8; }
+  50% { transform: scale(1.15); opacity: 0.3; }
+}
+@keyframes jarvisRingSpeaking {
+  0%, 100% { transform: scale(1); opacity: 0.6; }
+  50% { transform: scale(1.1); opacity: 0.9; }
+}
+.jarvis-orb-ring-idle { animation: jarvisRingIdle 2s ease-in-out infinite; }
+.jarvis-orb-ring-listening { animation: jarvisRingListening 0.8s ease-in-out infinite; }
+.jarvis-orb-ring-speaking { animation: jarvisRingSpeaking 0.5s ease-in-out infinite; }
+
+.jarvis-orb-rotate { animation: orbitalOuterSpin 3s linear infinite; }
+
+@keyframes jarvisIconListening {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.2); }
+}
+@keyframes jarvisIconSpeaking {
+  0%, 100% { opacity: 0.6; }
+  50% { opacity: 1; }
+}
+.jarvis-orb-icon-listening { animation: jarvisIconListening 0.4s ease-in-out infinite; }
+.jarvis-orb-icon-speaking { animation: jarvisIconSpeaking 0.5s ease-in-out infinite; }
+.jarvis-orb-icon-processing { animation: orbitalOuterSpin 1s linear infinite; }
+
+/* Navbar logo's "breathing core" — persistent in TopBar on every page,
+   same reasoning as the jarvis-orb classes above. */
+@keyframes logoBreathe {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.05); }
+}
+.logo-breathing-core { animation: logoBreathe 7.2s ease-in-out infinite; transform-origin: 150px 150px; }
+
 /* Keyboard navigation: many HUD buttons remove the default outline with no
    replacement. Region-themed ring so focus reads as part of the interface. */
 :focus-visible {

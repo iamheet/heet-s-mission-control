@@ -56,18 +56,12 @@ export function Logo({ variant = "full", size = 32, className = "", style }: Log
         </g>
 
         {/* Breathing Core */}
-        <motion.circle
+        <circle
           cx="150"
           cy="150"
           r="38"
           fill="url(#navCoreGrad)"
-          style={{ transformOrigin: "150px 150px" }}
-          animate={{ scale: [1, 1.05, 1] }}
-          transition={{
-            duration: 7.2,
-            repeat: Infinity,
-            ease: "easeInOut",
-          }}
+          className="logo-breathing-core"
         />
       </svg>
     );

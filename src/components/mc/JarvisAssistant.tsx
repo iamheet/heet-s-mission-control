@@ -990,27 +990,23 @@ function JarvisOrb({
       style={{ width: size, height: size }}
       aria-label={state === "listening" ? "Stop listening" : "Activate JARVIS voice"}
     >
-      <motion.div
-        className="absolute inset-0 rounded-full"
-        style={{ border: `1px solid ${c.ring}`, boxShadow: `0 0 20px ${c.glow}` }}
-        animate={
+      <div
+        className={`absolute inset-0 rounded-full ${
           state === "listening"
-            ? { scale: [1, 1.15, 1], opacity: [0.8, 0.3, 0.8] }
+            ? "jarvis-orb-ring-listening"
             : state === "speaking"
-              ? { scale: [1, 1.1, 1], opacity: [0.6, 0.9, 0.6] }
-              : { scale: [1, 1.05, 1], opacity: [0.4, 0.6, 0.4] }
-        }
-        transition={{ duration: state === "listening" ? 0.8 : state === "speaking" ? 0.5 : 2, repeat: Infinity, ease: "easeInOut" }}
+              ? "jarvis-orb-ring-speaking"
+              : "jarvis-orb-ring-idle"
+        }`}
+        style={{ border: `1px solid ${c.ring}`, boxShadow: `0 0 20px ${c.glow}` }}
       />
 
-      <motion.div
-        className="absolute rounded-full"
+      <div
+        className={`absolute rounded-full ${state !== "idle" ? "jarvis-orb-rotate" : ""}`}
         style={{
           inset: "10%",
           border: `1px solid ${c.core}40`,
         }}
-        animate={state !== "idle" ? { rotate: 360 } : { rotate: 0 }}
-        transition={{ duration: 3, repeat: Infinity, ease: "linear" }}
       />
 
       <svg width={size * 0.7} height={size * 0.7} viewBox={`0 0 ${size} ${size}`} className="relative z-10">
@@ -1043,25 +1039,19 @@ function JarvisOrb({
           <Mic size={size * 0.22} style={{ color: c.core }} className="opacity-80 group-hover:opacity-100 transition-opacity" />
         )}
         {state === "listening" && (
-          <motion.div
-            animate={{ scale: [1, 1.2, 1] }}
-            transition={{ duration: 0.4, repeat: Infinity }}
-          >
+          <div className="jarvis-orb-icon-listening">
             <MicOff size={size * 0.22} style={{ color: c.core }} />
-          </motion.div>
+          </div>
         )}
         {state === "speaking" && (
-          <motion.div
-            animate={{ opacity: [0.6, 1, 0.6] }}
-            transition={{ duration: 0.5, repeat: Infinity }}
-          >
+          <div className="jarvis-orb-icon-speaking">
             <Volume2 size={size * 0.22} style={{ color: c.core }} />
-          </motion.div>
+          </div>
         )}
         {state === "processing" && (
-          <motion.div animate={{ rotate: 360 }} transition={{ duration: 1, repeat: Infinity, ease: "linear" }}>
+          <div className="jarvis-orb-icon-processing">
             <Zap size={size * 0.22} style={{ color: c.core }} />
-          </motion.div>
+          </div>
         )}
       </div>
     </button>
