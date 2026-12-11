@@ -11,15 +11,21 @@ interface LogLine {
 }
 
 const HISTORICAL_LOGS: LogLine[] = [
-  { lvl: "INFO", date: "2025-10-06", msg: "Joined Softedge Infotech as Software & DevOps Engineer" },
-  { lvl: "OK",   date: "2025-11-14", msg: "Managed AWS EC2 deployments and configured Nginx reverse proxies" },
-  { lvl: "OK",   date: "2026-03-10", msg: "Built Docker containers and multi-stage Dockerfiles" },
-  { lvl: "OK",   date: "2026-04-05", msg: "Created CI/CD pipelines using GitHub Actions and administered Linux servers" },
-  { lvl: "OK",   date: "2026-05-12", msg: "Monitored infrastructure using Prometheus and Grafana" },
-  { lvl: "OK",   date: "2026-05-28", msg: "Worked with Kubernetes deployments" },
-  { lvl: "OK",   date: "2026-06-01", msg: "Developed full-stack features using React.js and Node.js" },
-  { lvl: "OK",   date: "2026-06-02", msg: "Integrated MySQL and MongoDB databases" },
-  { lvl: "INFO", date: "2026-06-03", msg: "System uplink nominal. Awaiting next software or DevOps mission" },
+  { lvl: "INFO", date: "2025-07-07", msg: "Joined Softedge Infotech as Software & DevOps Engineer" },
+  { lvl: "OK",   date: "2025-08-14", msg: "Provisioned and administered AWS EC2 environments for production applications" },
+  { lvl: "OK",   date: "2025-09-22", msg: "Configured Nginx reverse proxies with HTTP-to-HTTPS redirects and TLS termination" },
+  { lvl: "OK",   date: "2025-11-10", msg: "Containerized services with Docker multi-stage builds" },
+  { lvl: "OK",   date: "2026-01-15", msg: "Built GitHub Actions CI/CD pipelines automating build, lint, and deploy on every merge" },
+  { lvl: "INFO", date: "2026-04-01", msg: "Joined Strivedge as DevOps Engineer" },
+  { lvl: "OK",   date: "2026-04-20", msg: "Provisioned AWS infrastructure across prod and staging with Terraform (remote state, versioned modules)" },
+  { lvl: "OK",   date: "2026-05-18", msg: "Automated server configuration and deployments with Ansible playbooks" },
+  { lvl: "OK",   date: "2026-06-25", msg: "Built and maintained Jenkins pipelines triggering automated build/test/deploy on every commit" },
+  { lvl: "OK",   date: "2026-08-02", msg: "Managed Docker-based deployments, troubleshot production incidents using logs and metrics" },
+  { lvl: "INFO", date: "2026-09-01", msg: "Joined QRYX as DevOps Engineer (Contract)" },
+  { lvl: "OK",   date: "2026-09-20", msg: "Built a GitHub Actions CD pipeline with OIDC-based AWS authentication — no static keys" },
+  { lvl: "OK",   date: "2026-10-15", msg: "Added release safety: migration dry-run, automatic RDS snapshot, Playwright smoke test, automatic rollback" },
+  { lvl: "OK",   date: "2026-11-10", msg: "Developing and deploying full-stack web and mobile applications for client projects" },
+  { lvl: "INFO", date: "2026-12-11", msg: "System uplink nominal. Awaiting next software or DevOps mission" },
 ];
 
 export function History() {
@@ -44,7 +50,7 @@ export function History() {
         desc="Operational chronology and achievements. Audit the journal logs using queries or level filters." 
       />
       
-      <Panel title="journalctl -u career.service --since '6m ago'" badge={<span className="text-muted-foreground font-mono">live logs tail</span>}>
+      <Panel title="journalctl -u career.service --since '18m ago'" badge={<span className="text-muted-foreground font-mono">live logs tail</span>}>
         {/* Terminal toolbar header */}
         <div className="flex flex-col md:flex-row gap-3 items-center justify-between border-b border-border/20 pb-3 mb-4 select-none">
           {/* Level filters */}
@@ -84,7 +90,7 @@ export function History() {
           
           <div className="r-text mb-2 border-b border-border/10 pb-1.5 select-none flex items-center gap-2">
             <Terminal size={12} className="r-text-glow" />
-            <span>┌─ softedge-infotech · Software &amp; DevOps Engineer</span>
+            <span>┌─ career.service · Software &amp; DevOps Engineer</span>
           </div>
           
           <div className="space-y-1.5 flex-1">
