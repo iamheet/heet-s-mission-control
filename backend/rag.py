@@ -77,6 +77,37 @@ def retrieve_context(query: str, embed_client: "genai.Client", top_k: int = TOP_
         return ""
 
 
+# ── Short-term session history (last N messages, for the Ollama path) ───────
+def get_session_history(session_id: str, limit: int = 8) -> list[dict]:
+    """Returns up to `limit` most recent chat messages (role/content pairs,
+    oldest first) for this session, parsed back out of the stored
+    "Q: ...\\nA: ..." chat-history documents. Never raises — returns []
+    on any failure, same fail-safe pattern as retrieve_context."""
+    if limit <= 0 or not session_id or session_id == "unknown":
+        return []
+    try:
+        n_exchanges = max(1, limit // 2)
+        docs = list(
+            _knowledge_collection()
+            .find({"source": "chat", "sessionId": session_id})
+            .sort("createdAt", -1)
+            .limit(n_exchanges)
+        )
+        docs.reverse()  # oldest first
+        messages = []
+        for d in docs:
+            content = d.get("content", "")
+            if not content.startswith("Q: ") or "\nA: " not in content:
+                continue
+            question, answer = content[3:].split("\nA: ", 1)
+            messages.append({"role": "user", "content": question})
+            messages.append({"role": "assistant", "content": answer})
+        return messages[-limit:]
+    except Exception as e:
+        print(f"[rag] get_session_history failed: {e}")
+        return []
+
+
 # ── Storage (runs once per request, after the final answer) ─────────────────
 def store_chat_exchange(session_id: str, question: str, answer: str, embed_client: "genai.Client") -> None:
     """Fire-and-forget: embeds and stores one Q&A exchange for future

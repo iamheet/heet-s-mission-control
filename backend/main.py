@@ -9,7 +9,12 @@ from fastapi import FastAPI, Request, HTTPException
 from fastapi.responses import StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, field_validator
-from engine import jarvis_engine, MODEL_SMART, GEMINI_MODEL
+from engine import (
+    jarvis_engine, MODEL_SMART, GEMINI_MODEL,
+    OLLAMA_STREAMING_ENABLED, OLLAMA_KEEP_ALIVE, OLLAMA_NUM_CTX,
+    OLLAMA_HISTORY_LIMIT, OLLAMA_MAX_CONCURRENT, BACKGROUND_PREGEN_ENABLED,
+)
+import cache
 
 load_dotenv_done = True  # already handled in engine.py
 
@@ -138,6 +143,15 @@ async def get_status():
             "notify_heet": bool(os.getenv("RESEND_API_KEY") and os.getenv("ALERT_EMAIL_TO")),
         },
         "rag": bool(os.getenv("MONGODB_URI")),
+        "ollama_config": {
+            "streaming_enabled": OLLAMA_STREAMING_ENABLED,
+            "keep_alive": OLLAMA_KEEP_ALIVE,
+            "num_ctx": OLLAMA_NUM_CTX,
+            "history_limit": OLLAMA_HISTORY_LIMIT,
+            "max_concurrent": OLLAMA_MAX_CONCURRENT,
+            "background_followup_pregen_enabled": BACKGROUND_PREGEN_ENABLED,
+        },
+        "cache": cache.stats(),
         "ready": True,
     }
 
