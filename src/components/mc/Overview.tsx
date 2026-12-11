@@ -284,10 +284,9 @@ function NetworkBackdrop({ color }: { color: string }) {
         return <line key={`${i}-${j}`} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={color} strokeWidth="0.08" opacity="0.3" />;
       }))}
       {nodes.map((n, i) => (
-        <motion.circle
+        <circle
           key={i} cx={n.x} cy={n.y} r={n.r / 7} fill={color}
-          animate={{ opacity: [0.2, 0.9, 0.2] }}
-          transition={{ duration: 2.2 + (i % 3), repeat: Infinity, delay: i * 0.15 }}
+          style={{ animation: `networkPulse ${2.2 + (i % 3)}s ease-in-out infinite`, animationDelay: `${i * 0.15}s` }}
         />
       ))}
     </svg>
