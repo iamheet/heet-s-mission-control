@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { getRequestHeader, getRequestIP } from "@tanstack/react-start/server";
 import { getDb } from "./mongo.server";
 import { lookupIp } from "./geoip.server";
-import { sendAlertEmail } from "./alerts.server";
+import { sendAlertEmail, formatAlertTime } from "./alerts.server";
 
 // Click labels significant enough to page you immediately (vs. just logging).
 const NOTABLE_EVENTS = new Set([
@@ -85,7 +85,7 @@ export const trackVisit = createServerFn({ method: "POST" })
           `New visitor on iamheet.in — ${location}`,
           `
             <h2>New visitor</h2>
-            <p><b>Time:</b> ${now.toISOString()}</p>
+            <p><b>Time:</b> ${formatAlertTime(now)}</p>
             <p><b>IP:</b> ${escapeHtml(ip)}</p>
             <p><b>ISP:</b> ${escapeHtml(geo.isp || "Unknown")}${geo.org ? ` (${escapeHtml(geo.org)})` : ""}</p>
             <p><b>Location:</b> ${escapeHtml(location)}</p>
@@ -140,7 +140,7 @@ export const trackEvent = createServerFn({ method: "POST" })
           `
             <h2>Visitor interaction</h2>
             <p><b>Action:</b> ${escapeHtml(data.label)}</p>
-            <p><b>Time:</b> ${now.toISOString()}</p>
+            <p><b>Time:</b> ${formatAlertTime(now)}</p>
             <p><b>IP:</b> ${escapeHtml(ip)}</p>
             <p><b>Location:</b> ${escapeHtml(location)}</p>
             <p><b>ISP:</b> ${escapeHtml(visit?.isp || "Unknown")}</p>
